@@ -80,8 +80,16 @@ transparency and diagnostics than the stock companion app.
   raw data path, reproduction steps, confidence.
 
 ## Current status
-Phases 0-1 done; Phase 2-3 underway. ADB is now live (CPH2707 authorized). Protocol
-transport + framing VERIFIED; Melody APK decompiled; protocol lib + registry + 18 passing
-tests; Android scaffold (35 files); 10 research docs. APK opcode-mining (ANC/EQ/gestures/
-OTA) running. **Next critical step**: HCI snoop capture of the stock app toggling ANC/EQ to
-promote opcodes from IMPLEMENTABLE to VERIFIED, then careful host->device replay.
+Phases 0-1 done; Phase 2-3 underway. ADB live (Nord 5, serial 3C159J001X200000). Protocol
+transport + framing VERIFIED; ANC 0x0404 VERIFIED (only verified command). Melody APK decompiled;
+protocol lib + registry + 24 passing tests; Android scaffold; research docs.
+- **Opcode map (EXP-0012):** 49-opcode command map mined from the Melody dispatch — IMPLEMENTABLE;
+  see docs/HIDDEN_FEATURES.md §0. "UNSUPPORTED cmd=0x" in the app is a code-path tag, NOT device
+  rejection (ANC 0x0404 proves it). Gadgetbridge AGPL corroborates frame/UUID/grouping/0x0404.
+- **Payloads (EXP-0013):** docs/COMMAND_PAYLOADS.md — universal envelope [0x01,len,value]; ANC level
+  variant (type 2); key-function remap SET 0x0401/GET 0x0108; EQ/ear-scan/game/spatial layouts.
+- **Live-verification blocker (EXP-0013):** stock app NOT ADB-drivable (OEM perms); multipoint ch15
+  single-owner (phone holds it); laptop re-pair needs physical pairing-mode button. See the
+  working-style memory. **Next critical step:** either the owner toggles Melody by hand during an
+  HCI snoop (scripts/capture_hci.sh + tools/hci_enco_extract.py), or bond the buds to the workstation
+  as SOLE host, to promote opcodes IMPLEMENTABLE -> VERIFIED, then careful host->device replay.
