@@ -175,9 +175,13 @@ These store as plain ints in `api/data/DeviceInfo.txt`, so each SET is the TLV `
 
 `service/devices/oppo/commands/OppoCommand.java` (Codeberg). Confirms, byte-for-byte, our frame, the
 vendor UUID `0000079a-d102-11e1-9b23-00025b00a5a5`, RFCOMM/BR-EDR transport, the `0x01xx GET /
-0x04xx SET / 0x8xxx response` grouping, and **`ANC set = 0x0404`**. Additional GB opcodes to verify on
-Buds 4 (**THEORETICAL cross-model** until captured here): firmware get `0x0105`, battery get `0x0106`,
-earbuds-status `0x0109/0x8109`, multipoint `0x040b`/`0x0112`.
+0x04xx SET / 0x8xxx response` grouping, and **`ANC set = 0x0404`**.
+
+GB opcodes **now confirmed as real Melody send sites** (EXP-0014, promoted cross-model→IMPLEMENTABLE):
+firmware get `0x0105` (k.txt:100-101), battery get `0x0106` (k.txt:1456-1458), multipoint info
+`0x0112`. EQ-preset **read-back** is `0x010F`→`0x810F` (builds `EqualizerModeInfo`), distinct from the
+EQ-mode **SET** `0x0406`. Earbuds-status `0x0109` remains THEORETICAL (no confirmed Melody send site).
+Full 65-opcode set: [HIDDEN_FEATURES.md §0](HIDDEN_FEATURES.md).
 
 **Relabel adopted:** `0x02xx` is the **subscription** mechanism (`SUBSCRIPTION_SET 0x0205`,
 `RET 0x0204`, ack `0x8205`) — not a generic "notify" group; unsolicited pushes arrive as `0x8xxx`

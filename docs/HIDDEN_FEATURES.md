@@ -88,9 +88,39 @@ rule). Source: derived interface fact, not quoted source (the decompiled tree st
 | `0x042E` | setVoiceMultiConversationStatus | multi-conversation voice |
 | `0x0433` | setLeBrSwitchState | LE-Audio ↔ BR/EDR switch |
 
-Gesture *action* remap (`setKeyFunctions` / `KeyFunctionInfo`) has **no standalone opcode** in the
-dispatch log — it is carried on a more general function/feature command (candidate `0x0403`
-setSwitchFeature). Pinning it is a top target for the HCI capture.
+### Additional opcodes — real send sites (EXP-0014, 49 → 65)
+
+Mined from the authoritative command **send sites** in the SDK (`c.c(op,addr)` capability gate +
+`b.a(addr, op, P6.b.b)` sender), which is stronger evidence than the UNSUPPORTED-log table. All GET
+group `0x01xx` (response `0x81xx`) unless noted; verified against `k.txt` line-by-line.
+
+| cmd | name / meaning | confidence |
+|---|---|---|
+| `0x0102` | GET, handler obfuscated | IMPLEMENTABLE (op), name UNKNOWN |
+| `0x0105` | **firmware / version GET** (also Gadgetbridge fw-get) | IMPLEMENTABLE |
+| `0x0106` | **battery GET** (also Gadgetbridge battery-get) | IMPLEMENTABLE |
+| `0x010B` | GET, obfuscated | IMPLEMENTABLE (op), name UNKNOWN |
+| `0x010F` | **getEqualizerModeInfo** (EQ-preset read-back; builds `EqualizerModeInfo`) | IMPLEMENTABLE |
+| `0x0112` | **multipoint device-info GET** (also Gadgetbridge 0x0112) | IMPLEMENTABLE |
+| `0x0114` | **getZenModeSwitchStatus** | IMPLEMENTABLE |
+| `0x011C` | **getTriangleInfo** (fit calibration read) | IMPLEMENTABLE |
+| `0x011D` `0x0121` `0x0122` `0x0123` `0x0125` `0x012E` | GET, obfuscated handlers | IMPLEMENTABLE (op), name UNKNOWN |
+| `0x012B` | **getGameSoundInfo** | IMPLEMENTABLE |
+| `0x041C` | **SET** (group 0x0400, obfuscated) | IMPLEMENTABLE (op), name UNKNOWN |
+
+**Correction:** `0x0105`/`0x0106` ARE used by Melody (confirmed send sites k.txt:100-101, 1456-1458)
+— an earlier note that they were unused was wrong (it searched only the log table, not send sites).
+This fills the firmware-version-GET lead: candidate `0x0105` (with `0x0103 getRemotePID` /
+`0x0107 getUpgradeCapability`). A further ~10 constants (0x0116/0x0117/0x0119/0x011A/0x011F/0x0124/
+0x0130–0x0135) look like GETs but aren't yet tied to a confirmed send+response pair — THEORETICAL.
+
+**Rule (do not conflate):** only `c.c/b.a/t()` send-site constants are real BT opcodes. The app's AIDL
+IPC `case N` numbers are a *separate, offset* namespace (e.g. IPC 1069 = setHostTriangleInfo, but BT
+`0x042D` = setTapLevelSettingValue). Never promote an IPC case or `param_*` key to an opcode.
+
+Gesture *action* remap resolved separately to **SET `0x0401` / GET `0x0108`** (see
+[COMMAND_PAYLOADS.md §4](COMMAND_PAYLOADS.md)); the gesture-slot/action id bytes are still UNKNOWN and
+remain a top HCI-capture target.
 
 Promotion path for any row: capture the stock app toggling that feature (read-only HCI snoop), decode
 the ch15 enco-link frame with `EncoLinkReassembler`, confirm cmd + payload, THEN a single watched
@@ -105,12 +135,26 @@ EXP-0008 read the device's own notification-capability set from the `0x8200` rep
 Only the multi-connect push (`0x0204` sub-op `0x06`) and ch17 battery have been seen. The other
 IDs are concrete, device-advertised capabilities we have simply never subscribed to.
 
-- **Confidence:** `EXPERIMENTAL` (the set is VERIFIED-from-device; the meaning of each ID is unknown).
-- **Next experiment:** send `0x0205 REGISTER_NOTIFICATION_MULTI [count, 01,02,03,04,08,0b,f1,f2,f3]`
-  (read-first handshake, already validated in EXP-0008), then passively log every unsolicited
-  `0x02xx`/`0x0204` push while performing ONE physical action at a time (tap, remove bud, open case,
-  start a call). Map each event ID to the action that triggers it. The `f1/f2/f3` IDs (vendor/private
-  range) are the most interesting — they are above the normal event space.
+- **Confidence:** `EXPERIMENTAL` (the set is VERIFIED-from-device; meanings below decoded from the
+  app's `NotificationCommandManager` switch, EXP-0014 — `IMPLEMENTABLE`, not yet observed on the wire):
+
+  | event id | meaning (from `f.txt` notify dispatch) |
+  |---|---|
+  | `0x01` | battery info |
+  | `0x02` | earbud status change (wear / in-ear) |
+  | `0x03` | noise mode (Intelligent/Current NoiseModeInfo + NoiseReductionInfo) |
+  | `0x04` | compactness / fit detection (`CompactnessDetectionInfo`) |
+  | `0x08` | one of head-motion / voice-assist / LE-BR-switch / AI-translation (id↔case not 1:1 pinned — THEORETICAL) |
+  | `0x0b` | PersonalizedNoiseReductionResult |
+  | `0xf1/f2/f3` | **NO app-side handler found** — UNKNOWN (vendor range; likely handled in the undecompiled debug/`M6` path or unused by the app) |
+
+  Non-subscription notifies the app also decodes: 13=TriangleInfo(fit), 14=ear-scan result,
+  15=HandheldDeviceInfo(multipoint), 17=tone change, plus head-motion / voice-assist / LE-BR-switch.
+- **Downgrade:** the `f1/f2/f3` IDs were flagged "most interesting" but have **no app-side decoder**,
+  so blindly subscribing to them yields nothing the app can interpret — treat as UNKNOWN, low priority.
+- **Next experiment:** send `0x0205 REGISTER_NOTIFICATION_MULTI [count, 01,02,03,04,08,0b,…]`
+  (read-first handshake, validated EXP-0008), then passively log unsolicited pushes while performing
+  ONE physical action at a time (tap, remove bud, open case, call) to confirm each id→action on the wire.
 
 ## B. Channel 29 "WATCH"
 

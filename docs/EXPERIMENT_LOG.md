@@ -436,3 +436,55 @@ anyone can re-run it. No entry may assert a result the stored data does not show
   `captures/raw/ear_scan_011e_2026-12-08.bin` (gitignored). New tool
   `tools/hci_enco_extract.py` (btsnoop→enco-link decoder with the opcode-name map) added for the
   next capture session.
+
+---
+
+## EXP-0014 — Full-app decompile: protocol completeness (49→65), notify decode, OTA trust model
+- **Date:** 2026-12-08
+- **Operator:** Agent 0 (lead) + parallel READ-ONLY static fork agents. Owner authorized full RE of
+  their own app ("reverse all of it; only constraint = no firmware change to the buds"). No device
+  interaction, no network, no vendor contact.
+- **Method:** decompiled the full first-party `com.oplus.melody` base APK with androguard
+  (`tools/decompile_pkg.py` → `research/decompiled/melody_full/`, gitignored): model, common, account,
+  health, app, onespace, alive, track, ui, diagnosis (~2000 classes). Extracted all 89,856 DEX
+  strings and the manifest. Three fork agents analysed protocol completeness, the OTA/firmware trust
+  model, and app security. Lead spot-verified every promoted opcode against `k.txt` send sites.
+- **Protocol (VERIFIED-against-source):** the command map grows **49 → 65 opcodes**, mined from
+  authoritative send sites (`c.c(op,addr)` capability gate + `b.a(addr,op,P6.b.b)` sender) rather than
+  the log table. New GETs: 0x0102, **0x0105 firmware**, **0x0106 battery**, 0x010B,
+  **0x010F getEqualizerModeInfo**, **0x0112 multipoint-info**, **0x0114 getZenModeSwitchStatus**,
+  **0x011C getTriangleInfo**, 0x011D/0x0121/0x0122/0x0123/0x0125/0x012E (obfuscated), **0x012B
+  getGameSoundInfo**; new SET 0x041C (obfuscated). Verified at k.txt:100-101 (0x0105), 1456-1458
+  (0x0106), 1483-1484 + 617 (0x010F), 141-142 (0x011C). **Corrected** the EXP-0012-era note that
+  Melody doesn't use 0x0105/0x0106 — it does (I'd searched only the log table, not send sites).
+  Gadgetbridge independently corroborates 0x0105/0x0106/0x0112. See docs/HIDDEN_FEATURES.md §0.
+- **Notify event IDs decoded** (from `NotificationCommandManager` f.txt): 0x01 battery, 0x02 earbud
+  status (wear/in-ear), 0x03 noise mode, 0x04 compactness/fit, 0x0b personalized-ANC result; 0x08 is
+  one of head-motion/voice-assist/le-br/ai-translation (not 1:1 pinned, THEORETICAL). **0xf1/f2/f3
+  have NO app-side handler** — downgraded from "most interesting" to UNKNOWN. See HIDDEN_FEATURES §A.
+- **Debug surface:** `DebugCommandManager` (obfuscated `M6.a`) is a raw per-module internal-state dump
+  channel (`DebugDataInfo{type,status,dataLength,byte[]}`, multi-packet reassembly) — **mechanism
+  CONFIRMED, opcode still UNPINNED** (class not in the decompiled tree). Flagged to the security track.
+- **IPC≠opcode rule confirmed:** the app's AIDL IPC `case N` numbers are a separate, offset namespace
+  from BT opcodes (IPC 1069=setHostTriangleInfo vs BT 0x042D=setTapLevelSettingValue). Only
+  `c.c/b.a/t()` send-site constants are real opcodes — enforced project-wide.
+- **OTA/firmware trust model (static):** endpoints `v1/earphone/firmwareInfo` (check) /
+  `firmwareImage` (download), auth via `/identity/v1/ticket/generate` + `authorization/v1/token/refresh`;
+  host runtime-resolved from a server `domain-config` (not a static literal). Integrity = server-asserted
+  **SHA-256** (`common/util/q.txt`) + **CRC32** per OTA block; **NO in-app firmware signature** (the
+  only Signature logic is an APK self-repackaging detector). On-wire OTA = Qualcomm **GAIA VM-Upgrade**
+  over enco-link, opcodes 0x0300–0x030B / 0x83xx (SYNC/START/DATA/BLOCK-VERIFY(CRC32)/VALIDATE/
+  TRANSFER-COMPLETE/COMMIT/ABORT/ERROR/SWITCH/GET-MTU; MTU 6000, resume supported).
+- **Firmware acquisition verdict:** image **NOT obtainable within scope** — no package cached on
+  phone-accessible storage; the parser class `FirmwareFileDO$HeaderDO/$SectionDO` is **referenced but
+  not defined** in this APK (confirmed by enumerating all 14,567 classes); the only routes are querying
+  OnePlus's OTA server (transmits device IDs + auth ticket → out-of-scope vendor contact + PII) or
+  dumping the buds (no read-flash opcode; firmware writes prohibited). Firmware *internals* remain
+  **NOT TESTED**, consistent with FIRMWARE_SECURITY_ANALYSIS §0; this pass hardened the trust model.
+- **App security audit:** a full static audit was performed; findings (TLS pinning, request-signing,
+  exported-component, telemetry, data-at-rest) are recorded **PRIVATELY** in `research/security/`
+  (gitignored, never disclosed) per the public/private split — not enumerated here.
+- **Confidence:** opcode additions IMPLEMENTABLE (verified against source, not yet on wire); OTA model
+  CONFIRMED-IN-CODE; firmware internals NOT TESTED. No device write, no network, no vendor contact.
+- **Source:** `research/decompiled/melody_full/` (gitignored, proprietary — NOT committed). Only derived
+  interface facts are published.

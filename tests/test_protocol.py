@@ -107,14 +107,16 @@ def test_encoder_roundtrips_a_verified_frame():
 
 
 def test_encoder_refuses_unverified_frame():
-    # fw_version_query is a confidence:unknown TODO stub -> must raise, never guess.
-    assert FRAMES_BY_NAME["fw_version_query"]["confidence"] == "unknown"
+    # connected_hosts is a VERIFIED device->host push (not a command we send) -> the
+    # encoder must refuse to emit it, never guess a host->device frame. (All former
+    # confidence:unknown stubs have since been resolved to implementable opcodes.)
+    assert FRAMES_BY_NAME["connected_hosts"]["confidence"] == "verified"
     try:
-        encode_frame("fw_version_query", b"\x01")
+        encode_frame("connected_hosts", b"\x01")
     except EncoderRefused:
         pass
     else:
-        raise AssertionError("encoder emitted bytes for an unverified frame")
+        raise AssertionError("encoder emitted bytes for a non-host->device frame")
 
 
 def test_encoder_refuses_implementable_mined_opcodes():
@@ -158,12 +160,12 @@ def test_encoder_builds_verified_ch15_anc_set_and_roundtrips():
 
 def test_registry_transport_and_todo_stubs_present():
     assert REGISTRY["transport"] == "rfcomm-classic"
-    # fw_version_query remains confidence:unknown (opcode not yet isolated on this
-    # device); it must have no capture and no concrete cmd.
-    for stub in ("fw_version_query",):
-        assert FRAMES_BY_NAME[stub]["confidence"] == "unknown"
-        assert FRAMES_BY_NAME[stub].get("capture_ref") is None
-        assert FRAMES_BY_NAME[stub].get("cmd") is None
+    # Mined opcodes (EXP-0012/0014) are implementable with a known cmd but no capture
+    # yet; they must never be mislabelled verified.
+    for name in ("firmware_get", "battery_get", "eq_mode_get", "triangle_get"):
+        assert FRAMES_BY_NAME[name]["confidence"] == "implementable"
+        assert FRAMES_BY_NAME[name].get("capture_ref") is None
+        assert isinstance(FRAMES_BY_NAME[name]["cmd"], int)
 
 
 # ---------------------------------------------------------------------------

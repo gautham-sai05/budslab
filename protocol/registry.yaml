@@ -300,14 +300,48 @@ frames:
     source: "HeadsetCoreService t(264); response parsed k.txt case 0x8108; corroborated by Gadgetbridge 0x0108/0x8108."
     response: "[status u8, count@1, count x 4-byte items @2]"
 
+  # Additional GET opcodes from confirmed SDK send sites (EXP-0014; c.c/b.a senders,
+  # verified in k.txt). GET envelope [0x01,0x01]; response 0x81xx. Implementable, not
+  # yet on the wire to this unit. 49->65 opcode map; full list docs/HIDDEN_FEATURES.md §0.
   - channel: 15
-    name: fw_version_query
+    name: firmware_get             # fills the old fw_version_query stub
     direction: host->device
-    cmd: null
-    confidence: unknown
+    cmd: 0x0105
+    response_cmd: 0x8105
+    confidence: implementable
     capture_ref: null
-    source: "candidate GETs: getRemotePID 0x0103, getUpgradeCapability 0x0107 (read-only OTA sync)."
-    todo: "Capture the stock app's update-check to learn the firmware-version string, read-only (no OTA START/DATA)."
+    source: "k.txt:100-101 c.c(261)/b.a(261); corroborated by Gadgetbridge fw-get 0x0105."
+  - channel: 15
+    name: battery_get
+    direction: host->device
+    cmd: 0x0106
+    response_cmd: 0x8106
+    confidence: implementable
+    capture_ref: null
+    source: "k.txt:1456-1458 c.c(262)/b.a(262); corroborated by Gadgetbridge 0x0106. (Battery also arrives via ch17 telemetry, VERIFIED.)"
+  - channel: 15
+    name: eq_mode_get
+    direction: host->device
+    cmd: 0x010F
+    response_cmd: 0x810F
+    confidence: implementable
+    capture_ref: null
+    source: "k.txt:1483-1484 c.c(271)/b.a(271); response builds EqualizerModeInfo (k.txt:617). SET side is eq_mode 0x0406."
+  - channel: 15
+    name: triangle_get             # fit calibration read
+    direction: host->device
+    cmd: 0x011C
+    response_cmd: 0x811C
+    confidence: implementable
+    capture_ref: null
+    source: "k.txt:141-142 c.c(284)/b.a(284); builds TriangleInfo."
+
+  # Notify event IDs (device->host over the 0x0205 subscription; EXP-0014, from
+  # NotificationCommandManager f.txt). IMPLEMENTABLE meanings, not yet seen on wire.
+  # Documented here as comments (not consumed by codec); full detail in HIDDEN_FEATURES §A:
+  #   0x01 battery | 0x02 earbud status (wear/in-ear) | 0x03 noise mode |
+  #   0x04 compactness/fit | 0x08 head-motion/voice-assist/le-br-switch/ai-translation (THEORETICAL) |
+  #   0x0b personalized-noise-reduction result | 0xf1/f2/f3 no app handler (UNKNOWN, vendor range)
 
   - channel: 15
     name: anc_set
