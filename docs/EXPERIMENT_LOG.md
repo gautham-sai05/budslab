@@ -225,3 +225,29 @@ anyone can re-run it. No entry may assert a result the stored data does not show
   possible — removing the EXP-0005 limitation. No device state was changed (read-only opcodes only).
 - **Confidence:** VERIFIED (framing, handshake, these opcodes).
 - **Raw data:** `captures/raw/probe_readonly_2026-12-08.log`.
+
+---
+
+## EXP-0009 — ANC mode SET verified on device; mode enum mapped by ear
+- **Date:** 2026-12-08
+- **Operator:** Agent 0 sent SETs; user (buds in ears) reported the audible mode for each value.
+- **Method:** `tools/enco_probe.py --allow-set`, enco-link ch15, SET cmd **0x0404** with payload
+  `[0x01, 0x01, <value>]` (subtype 0x01 CurrentNoiseMode, modeType 0x01 bitmask, value = mode bit).
+  Each SET returned `0x8404` payload `00` (ACK/success) and produced an audible mode change.
+- **Observations (VERIFIED by ear on the physical Buds 4):**
+  | value | audible mode |
+  |---|---|
+  | `0x01` | Off (no active effect) |
+  | `0x02` | ANC (noise cancelling) |
+  | `0x04` | Transparency |
+  | `0x08` | Adaptive |
+  - `0x010C` GET is a static info field (`02 18 0c 20 1c`), NOT the live mode — it does not change
+    when the mode is set, so live mode must be read via notification, not this GET.
+- **Conclusion:** **BudsLab can set ANC mode on the Buds 4** — first VERIFIED device control.
+  SET `0x0404` payload `[01, 01, {01 off | 02 ANC | 04 transparency | 08 adaptive}]`. This is also the
+  only host lever over noise/mic behaviour (EXP-0006), so it is the control the microphone
+  experiment will toggle while measuring call uplink.
+- **Confidence:** VERIFIED (SET opcode, payload structure, and the four mode byte values).
+- **Raw data:** `captures/raw/anc_map_2026-12-08.log`, `captures/raw/probe_readonly_2026-12-08.log`.
+- **Note:** device state was changed (noise mode) and restored to ANC (0x02) after mapping; fully
+  reversible, and changeable from the stock app at any time.

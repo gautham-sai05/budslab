@@ -65,8 +65,15 @@ def main() -> int:
     ap.add_argument("--out", help="append a text log")
     a = ap.parse_args()
 
-    ops = [int(s, 16) for s in a.send]
-    for op in ops:
+    # each --send is OP or OP:hexbyte,hexbyte  (per-op payload)
+    ops = []
+    for tok in a.send:
+        if ":" in tok:
+            op_s, pl_s = tok.split(":", 1)
+            ops.append((int(op_s, 16), bytes(int(x, 16) for x in pl_s.split(","))))
+        else:
+            ops.append((int(op_s if False else tok, 16), None))
+    for op, _pl in ops:
         if (op & 0x7F00) == 0x0400 and not a.allow_set:
             print(f"[!] {op:#06x} is a SET opcode; pass --allow-set to send it", file=sys.stderr)
             return 2
@@ -99,8 +106,8 @@ def main() -> int:
     try:
         # initial unsolicited greeting
         drain("greeting")
-        for op in ops:
-            pl = payload if op == ops[-1] else b""
+        for op, per_pl in ops:
+            pl = per_pl if per_pl is not None else (payload if (op, per_pl) == ops[-1] else b"")
             frame = build(op, seq, pl)
             print(f"[>] TX cmd {op:#06x} seq {seq} payload {pl.hex(' ') or '-'} :: {frame.hex(' ')}")
             if log: log.write(f"TX {op:#06x} {frame.hex(' ')}\n")

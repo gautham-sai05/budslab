@@ -52,13 +52,14 @@ This explains why passive listening (EXP-0005) saw only a greeting: no subscribe
 | 0x0200 | GET | notification capability | — | Melody NotificationCommandManager |
 | 0x0205 | SET | register notifications | `[count, ids…]` | Melody |
 | 0x010C | GET | noise-cancellation mode | — | Melody |
-| 0x0404 | SET | noise-cancellation mode/level | `[0x01, modeType, value]` (modeType 1/5 bitmask, 2 level) | Melody |
+| 0x0404 | SET | noise-cancellation mode | `[0x01, 0x01, mode]` mode: **01 Off / 02 ANC / 04 Transparency / 08 Adaptive** | **VERIFIED by ear, EXP-0009** |
 | 0x0412 | SET | personalized ANC | `[ctrl]` | Melody |
 | 0x0415 | SET | ear-scan data | blob | Melody |
 | 0x8xxx | RSP | response to request `0xxxxx` | — | framing |
 
-ANC mode→byte values (off/transparency/ANC/adaptive) are NOT in the app code and remain
-**THEORETICAL** until a live capture or GET `0x010C` read maps them.
+ANC mode byte values are **VERIFIED** (EXP-0009): SET `0x0404` payload `[01, 01, mode]` where
+mode = `01` Off, `02` ANC, `04` Transparency, `08` Adaptive. Device ACKs with `0x8404` `00`.
+Note `0x010C` GET returns a static info field, not the live mode — read live mode via notification.
 
 ## ch17 — a separate service (NOT enco-link)
 Framing `[0x03][index][length u16 BE][payload]` (big-endian, unlike enco-link). The enco-link

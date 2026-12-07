@@ -221,3 +221,24 @@ frames:
     capture_ref: null
     op: null
     todo: "Capture a firmware-version query/response. Not seen in the idle telemetry push."
+
+  - channel: 15
+    name: anc_set
+    direction: host->device
+    confidence: verified
+    capture_ref: captures/raw/anc_map_2026-12-08.log
+    op: 0x0404
+    framing:
+      link: "AA <leb128 len> 00 00"
+      packet: "<cmd u16 LE=0x0404> <seq u8> <plen u16 LE> <payload>"
+    payload: "[0x01, 0x01, mode]"
+    enum:
+      mode:
+        off: 0x01
+        anc: 0x02
+        transparency: 0x04
+        adaptive: 0x08
+    response:
+      op: 0x8404
+      payload: "[status] 0x00 = ok"
+    verified_by: EXP-0009 (audible confirmation on physical Buds 4)
