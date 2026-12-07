@@ -31,3 +31,6 @@ venv/
 *.token
 .env
 secrets*
+
+# Phone probe output: contains paired MACs, account ids, package inventory
+research/phone/
