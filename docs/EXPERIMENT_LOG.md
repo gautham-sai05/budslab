@@ -85,3 +85,65 @@ anyone can re-run it. No entry may assert a result the stored data does not show
   connectable endpoints.
 - **EXP-0005** phone-side inventory: Android build, companion packages, `dumpsys`
   bluetooth/audio state, active A2DP codec. Needs: USB debugging enabled.
+
+---
+
+## EXP-0004 — Vendor SDP fully resolved; two Enco framings decoded
+- **Date:** 2026-12-07
+- **Operator:** automated (Agent 0, live device)
+- **Conditions:** Buds 4 connected to the workstation over BR/EDR; battery 100%.
+- **Method:** `tools/sdp_browse.py` (ServiceSearchAttributeRequest per vendor UUID),
+  then `tools/rfcomm_listen.py` passive read on channels 15, 17, 29.
+- **Observations:**
+  - Three vendor services resolved with names: **`enco link`** → RFCOMM **15**,
+    **`RFCOMM COM`** → RFCOMM **17**, **`WATCH`** → RFCOMM **29** (silent while idle).
+  - HFP-HF control is RFCOMM **3**; A2DP AVDTP PSM 25; AVRCP AVCTP PSM 23; GATT PSM 31.
+  - ch15 push: `AA 36 00 00 04 02 <seq> …`, len field consistent (0x36=54, frame 56B),
+    byte 6 increments 01→02 across pushes; body carried both paired hosts' names and
+    the phone MAC → connected-device/multipoint state.
+  - ch17 on connect emits a fixed 3-frame burst — `03 01 00 03 75 41 0d`,
+    `03 02 00 06 <buds-MAC>`, `03 03 00 03 64 64 3c` — then goes quiet.
+- **Conclusion:** control plane = **OPPO Enco protocol over Bluetooth Classic RFCOMM**
+  (NOT BLE GATT). ch17 op3 = battery L/R/case; `64 64 3c` = 100/100/60, **CONFIRMED**
+  against bluetoothctl's independent 100% reading. The vendor channels are
+  request/response: they emit a greeting then await commands, so the host→device command
+  framing cannot be learned by passive listening alone.
+- **Confidence:** VERIFIED (channels, framings, battery decode). Host→device opcodes UNKNOWN.
+- **Raw data:** `captures/raw/enco_link_idle_2026-12-07.bin`, `captures/raw/ch17_idle_2026-12-07.bin`,
+  `captures/public/sdp/buds4_vendor_sdp_2026-12-07.json`.
+
+---
+
+## PENDING — now the critical path
+- **EXP-0005 (needs YOU, physical):** correlation capture. Run
+  `tools/enco_monitor.py 88:92:CC:EF:90:33 --channels 15 17 --seconds 60` and perform ONE
+  action (tap a bud / remove a bud / open-close case). Reveals which channel reports
+  wear/gesture events — read-only.
+- **EXP-0006 (needs ADB):** sniff the stock app ↔ buds traffic via the phone's HCI snoop
+  log while toggling ANC/EQ. This is the ONLY way to learn the host→device command opcodes
+  without blind fuzzing, and is now the single highest-value unblock.
+
+---
+
+## EXP-0005 — Physical-event correlation on vendor channels (negative result)
+- **Date:** 2026-12-07
+- **Operator:** user performed physical actions (bud removed, tapped, reinserted);
+  Agent 0 monitored.
+- **Conditions:** Buds 4 connected to workstation (secondary host); passive monitor on
+  RFCOMM ch15 + ch17 for 75 s via `tools/enco_monitor.py`. Nothing written to the device.
+- **Observations:** the ONLY pushes in the window were (a) the one-time greeting burst at
+  t=0 (ch15 multipoint descriptor with seq now `03`, confirming the per-push sequence
+  counter; ch17 handshake + battery) and (b) a lone periodic battery frame at t=66.5 s
+  (`03 03 00 03 64 64 3c`). **No wear-detection, gesture, or in-ear event appeared on
+  either vendor channel.**
+- **Conclusion / interpretation:** vendor-channel event notifications are almost certainly
+  **gated behind an app-level subscribe/handshake command** that we have not sent — the
+  buds emit a fixed greeting, then only unsolicited periodic battery, and withhold event
+  streams until a host registers for them. Consistent with the channels being
+  request/response (EXP-0004). Also: tap→media and in-ear→auto-pause may be routed via
+  AVRCP/HFP rather than the Enco channel. This makes learning the host→device command
+  framing (EXP-0006, via the stock app's HCI snoop) the hard dependency for all event and
+  control features — passive listening has now reached its ceiling.
+- **Confidence:** VERIFIED (negative: no vendor-channel event on ch15/17 without a subscribe).
+  The seq-counter-per-push behaviour is now VERIFIED across three connections (01, 02, 03).
+- **Raw data:** `captures/raw/correlation_2026-12-07.log`.
