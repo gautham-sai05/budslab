@@ -107,10 +107,10 @@ def test_encoder_roundtrips_a_verified_frame():
 
 
 def test_encoder_refuses_unverified_frame():
-    # gesture_remap is a confidence:unknown TODO stub -> must raise, never guess.
-    assert FRAMES_BY_NAME["gesture_remap"]["confidence"] == "unknown"
+    # fw_version_query is a confidence:unknown TODO stub -> must raise, never guess.
+    assert FRAMES_BY_NAME["fw_version_query"]["confidence"] == "unknown"
     try:
-        encode_frame("gesture_remap", b"\x01")
+        encode_frame("fw_version_query", b"\x01")
     except EncoderRefused:
         pass
     else:
@@ -120,7 +120,8 @@ def test_encoder_refuses_unverified_frame():
 def test_encoder_refuses_implementable_mined_opcodes():
     # EXP-0012 mined opcodes are IMPLEMENTABLE (recovered from the app) but NOT
     # verified on the wire -> the encoder must still refuse to emit them.
-    for name in ("eq_mode", "eq_custom", "game_mode", "find_mode", "spatial_audio_set"):
+    for name in ("eq_mode", "eq_custom", "game_mode", "find_mode", "spatial_audio_set",
+                 "key_functions_set", "key_functions_get"):
         entry = FRAMES_BY_NAME[name]
         assert entry["confidence"] == "implementable"
         assert entry.get("capture_ref") is None
@@ -157,9 +158,9 @@ def test_encoder_builds_verified_ch15_anc_set_and_roundtrips():
 
 def test_registry_transport_and_todo_stubs_present():
     assert REGISTRY["transport"] == "rfcomm-classic"
-    # gesture_remap + fw_version_query remain confidence:unknown (opcode not yet
-    # isolated); they must have no capture and no concrete cmd.
-    for stub in ("gesture_remap", "fw_version_query"):
+    # fw_version_query remains confidence:unknown (opcode not yet isolated on this
+    # device); it must have no capture and no concrete cmd.
+    for stub in ("fw_version_query",):
         assert FRAMES_BY_NAME[stub]["confidence"] == "unknown"
         assert FRAMES_BY_NAME[stub].get("capture_ref") is None
         assert FRAMES_BY_NAME[stub].get("cmd") is None

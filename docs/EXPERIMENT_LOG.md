@@ -381,3 +381,58 @@ anyone can re-run it. No entry may assert a result the stored data does not show
 - **Source location:** `research/decompiled/…/protocol/commands/` (gitignored; proprietary source
   NOT committed). Only the derived opcode→name facts are published, consistent with the existing
   public registry entries and CLAUDE.md rule 7.
+
+---
+
+## EXP-0013 — Live laptop dual-connect attempt; SDK payload synthesis; 0x811E container correction
+- **Date:** 2026-12-08
+- **Operator:** Agent 0 (lead, main thread), owner offline with standing full authorization
+  (phone ADB + own-device testing). Parallel fork agents did READ-ONLY static SDK analysis; all
+  device/host actions were on the main thread.
+- **Goal:** with the owner offline, obtain a live RFCOMM path to the buds to promote mined opcodes
+  (EXP-0012) from IMPLEMENTABLE to VERIFIED. Owner physically put the buds in pairing mode and asked
+  for a laptop multipoint ("dual") connection.
+- **What worked:** the workstation successfully paired + trusted + connected to the Buds 4
+  (`88:92:CC:EF:90:33`); the enco-link vendor UUID `0000079a-…` was present on the laptop link while
+  the phone also held the buds (true multipoint).
+- **What blocked live verification (two independent walls):**
+  1. **Stock app is not ADB-drivable.** Every Melody entry point (SpringBoardActivity,
+     DetailMainActivity, deeplink) requires OEM system permissions (`oplus.permission.safe.IOT` /
+     `OPLUS_COMPONENT_SAFE`) that the adb shell (uid 2000) cannot hold → `SecurityException`. So the
+     phone-side "drive the app + HCI-snoop" plan is not automatable; it needs the owner's hands.
+  2. **Multipoint enco-link is single-owner.** With the phone connected, opening RFCOMM ch15 from the
+     laptop returned `OSError 16 EBUSY` (or hung): the buds expose exactly one enco-link control
+     channel and the phone held it. Disabling phone Bluetooth (`adb cmd bluetooth_manager disable`,
+     reversible) to free it caused the buds to drop the laptop link too, and the laptop bond then
+     failed with `br-connection-key-missing`; the buds would not re-enter discoverable pairing mode
+     without the physical case button (owner offline). Phone BT was re-enabled and the buds
+     reconnected to the phone — **device restored to the owner's known-good state.**
+- **Conclusion:** fully-autonomous live command verification is **not reachable while the phone is
+  the primary and the owner is offline.** It needs one of: owner toggling Melody by hand during an
+  HCI snoop, OR the buds bonded to the workstation *as sole host* (laptop-only), OR root HCI on the
+  phone. Recorded so the next session starts from the right setup.
+- **0x811E container correction (important, no device needed):** the ear-scan agent recovered a
+  `parseEarScanResult` container `[action u8][dataLen u16 LE][data][uid u32 BE]` (`d.txt:342-356`).
+  Tested against our saved EXP-0011 176-byte `0x811E` payload it **does NOT fit** (dataLen → 43011).
+  Therefore that container belongs to a different path (action-14 notify / `sendProcessEarScanData
+  0x0415` result), NOT the `getEarScanData 0x011E` GET reply. The 176-byte block stays **EXPERIMENTAL**
+  — no field layout asserted. (Prevented a false VERIFIED promotion.)
+- **Static yield (IMPLEMENTABLE, from the device's own app code — see docs/COMMAND_PAYLOADS.md):**
+  universal payload envelope `[0x01, len, value]` + builder `b.a(addr,cmd,payload)`; ANC `0x0404`
+  refined with a hidden **level/intensity** variant (type 2) beyond the 4 modes; key-function remap
+  resolved to **SET 0x0401 / GET 0x0108** with a 4-byte-per-item struct `[deviceType,button,
+  buttonAction,function]`; full EQ entry layout (0x0406/0x0418, freq-u16 endianness UNKNOWN);
+  ear-scan/hearing flow + 3-byte HearingDetectingInfo record; simple-value SETs for game/spatial/
+  find/codec/bass/volume/fit.
+- **Independent corroboration (Gadgetbridge AGPLv3, cross-model → THEORETICAL unless matched):**
+  confirms our exact frame, the vendor UUID, the `0x01xx GET / 0x04xx SET / 0x8xxx response` grouping,
+  and `ANC=0x0404`; confirms key-function `0x0401/0x0108`; adds fw `0x0105` / battery `0x0106` /
+  status `0x0109` to verify on Buds 4. Relabel adopted: `0x02xx` = SUBSCRIPTION (0x0205/0x0204/0x8205),
+  not generic "notify"; `0x03xx` OTA remains uncorroborated.
+- **Confidence:** pairing/multipoint behaviour VERIFIED (observed live); payload layouts IMPLEMENTABLE;
+  Gadgetbridge opcodes THEORETICAL (cross-model) unless matched. No command was emitted to the buds
+  (handshake connect only; every ch15 send attempt failed at connect). No writes occurred.
+- **Raw data:** no new device bytes captured (connect blocked). Analysis over the existing
+  `captures/raw/ear_scan_011e_2026-12-08.bin` (gitignored). New tool
+  `tools/hci_enco_extract.py` (btsnoop→enco-link decoder with the opcode-name map) added for the
+  next capture session.

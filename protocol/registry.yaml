@@ -88,7 +88,7 @@ frames:
         confidence: confirmed_in_code
     packet_layer:
       # cmd u16 LE | seq u8 | plen u16 LE | payload[plen]
-      cmd:  {length: 2, endian: little, note: "bit15 (0x8000)=response; bits8..14 (&0x7F00)=group: 0x0100 GET, 0x0200 notify, 0x0300 OTA, 0x0400 SET", confidence: verified}
+      cmd:  {length: 2, endian: little, note: "bit15 (0x8000)=response/notify (request code | 0x8000); bits8..14 (&0x7F00)=group: 0x0100 GET, 0x0200 SUBSCRIPTION (0x0205 set / 0x0204 ret / 0x8205 ack; relabelled from 'notify' per Gadgetbridge cross-check), 0x0300 OTA (uncorroborated), 0x0400 SET", confidence: verified}
       seq:  {length: 1, note: "per-address counter, ++ per TX, wraps 0..255; response echoes request seq", confidence: verified}
       plen: {length: 2, endian: little, confidence: verified}
       payload: {note: "command-specific", confidence: verified}
@@ -280,13 +280,25 @@ frames:
     todo: "Capture spatial-audio toggle; also setHeadsetSpatialType 0x0422. See docs/SPATIAL_AUDIO_RESEARCH.md."
 
   - channel: 15
-    name: gesture_remap
+    name: key_functions_set        # gesture remap (EXP-0013: resolved opcode)
     direction: host->device
-    cmd: null
-    confidence: unknown
+    cmd: 0x0401
+    response_cmd: 0x8401
+    confidence: implementable
     capture_ref: null
-    source: "setKeyFunctions/KeyFunctionInfo in SDK; NO standalone opcode in dispatch log (likely rides setSwitchFeature 0x0403)."
-    todo: "Capture a tap/hold gesture-remap change to pin the opcode + action encoding. Top HCI-capture target."
+    source: "HeadsetCoreService.X0() payload [count, item(4B)...]; corroborated by Gadgetbridge OppoCommand 0x0401/0x8401."
+    payload: "[count u8] + count x [deviceType u8, button u8, buttonAction u8, function u8]"
+    todo: "Capture one gesture remap in the stock app to enumerate the button/buttonAction/function id bytes (not in SDK)."
+
+  - channel: 15
+    name: key_functions_get        # read current gesture map
+    direction: host->device
+    cmd: 0x0108
+    response_cmd: 0x8108
+    confidence: implementable
+    capture_ref: null
+    source: "HeadsetCoreService t(264); response parsed k.txt case 0x8108; corroborated by Gadgetbridge 0x0108/0x8108."
+    response: "[status u8, count@1, count x 4-byte items @2]"
 
   - channel: 15
     name: fw_version_query
@@ -308,11 +320,15 @@ frames:
       packet: "<cmd u16 LE=0x0404> <seq u8> <plen u16 LE> <payload>"
     payload: "[0x01, 0x01, mode]"
     enum:
-      mode:
+      mode:                        # type==1 bitmask form (VERIFIED); modes are one-hot BITS
         off: 0x01
         anc: 0x02
         transparency: 0x04
         adaptive: 0x08
+    variants:
+      # From CurrentNoiseModeInfo.txt (EXP-0012/0013): the byte after [0x01] is a TYPE selector.
+      bitmask: "[0x01, 0x01, <bitmask>] - type 1 (verified); bits may be OR'd; type 5 = 2nd namespace."
+      level:   "[0x01, 0x02, <level>]  - type 2 = numeric ANC INTENSITY (IMPLEMENTABLE, range UNKNOWN; hidden beyond the 4 modes)."
     response:
       op: 0x8404
       payload: "[status] 0x00 = ok"
