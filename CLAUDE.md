@@ -22,6 +22,22 @@ transparency and diagnostics than the stock companion app.
    Never commit `captures/raw/`. Only sanitised captures reviewed by hand go to `captures/public/`.
    Never commit APKs, firmware blobs, tokens, or decompiled proprietary source.
 
+## Verified device & protocol facts (2026-12-08)
+- **Buds 4 = OPPO Enco protocol over Bluetooth Classic RFCOMM.** Vendor UUID
+  `0000079a-d102-11e1-9b23-00025b00a5a5` = "enco link" on RFCOMM ch 15; also
+  ch 17 "RFCOMM COM" (telemetry), ch 29 "WATCH" (idle-silent). HFP-HF on ch 3.
+- **Framing** (confirmed by capture AND by Gadgetbridge's open AGPLv3 impl):
+  `AA <len=total-2> 00 00 <code:u16 LE> <seq++> <payloadLen:u16 LE> <payload>`, no checksum.
+  Our captured `AA 36 00 00 04 02 01 2F 00 …` = code `0x0204` DEVICE_INFO, seq 1, payloadLen 0x2F.
+- ch17 telemetry framing: concatenated `03 <op> 00 <len> <payload>`; op3 = battery L/R/case
+  (`64 64 3c` = 100/100/60, confirmed vs bluetoothctl).
+- **Phone: OnePlus Nord 5 `CPH2707`, Android 16 (SDK 36), Snapdragon SM8635 (Qualcomm).**
+  Companion app `com.oplus.melody` v17.6.6 (decompiled, pure-Java SDK in `com.oplus.melody.btsdk`).
+  BT flags: `hfpCodecAptxVoice` (wideband call codec), `a2dpOffloadCodecExtensibility`,
+  `headtrackerCodecCapability` all enabled.
+- Opcodes beyond `0x0204` are IMPLEMENTABLE at best (from app/Gadgetbridge), not VERIFIED,
+  until confirmed by an HCI capture of the stock app or our own replay.
+
 ## Verified environment (2026-12-07)
 - Workstation: EndeavourOS (Arch), kernel 6.18.35-1-lts, pacman/yay.
 - Phone: **OnePlus Nord 5** (USB 22d9:2764, confirmed via lsusb iProduct string).
@@ -47,5 +63,8 @@ transparency and diagnostics than the stock companion app.
   raw data path, reproduction steps, confidence.
 
 ## Current status
-Phase 0 complete (environment discovered). Phase 1 recon in progress.
-**Blocked on**: USB debugging enablement on the Nord 5 — gates all device-side research.
+Phases 0-1 done; Phase 2-3 underway. ADB is now live (CPH2707 authorized). Protocol
+transport + framing VERIFIED; Melody APK decompiled; protocol lib + registry + 18 passing
+tests; Android scaffold (35 files); 10 research docs. APK opcode-mining (ANC/EQ/gestures/
+OTA) running. **Next critical step**: HCI snoop capture of the stock app toggling ANC/EQ to
+promote opcodes from IMPLEMENTABLE to VERIFIED, then careful host->device replay.

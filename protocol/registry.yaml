@@ -1,0 +1,223 @@
+# protocol/registry.yaml
+# =============================================================================
+# SINGLE SOURCE OF TRUTH for the OnePlus Buds 4 vendor protocol framing.
+#
+# Hard rule (CLAUDE.md #1/#2): every entry marked `confidence: verified` MUST be
+# backed by a byte-for-byte capture in captures/raw/. Nothing here is invented.
+# Opcodes live ONLY in this file; protocol/codec.py reads them from here.
+#
+# Confidence vocabulary (CLAUDE.md #2):
+#   verified      - observed in a capture on the physical device, bytes match.
+#   experimental  - inferred from a single capture; structure not yet confirmed
+#                   by a second capture / a user-operation delta.
+#   unknown       - NOT captured. A TODO stub so the structure is ready. The
+#                   encoder in codec.py REFUSES to emit any frame not `verified`,
+#                   so these can never put guessed bytes on the wire.
+#
+# All framing below is in the DEVICE -> HOST direction (what the buds push).
+# The HOST -> DEVICE request/command framing is UNKNOWN for every channel
+# (CLAUDE.md "NOT YET KNOWN"): do not add it until a capture supplies it.
+# =============================================================================
+
+transport: rfcomm-classic
+
+device:
+  model: OnePlus Buds 4
+  bt_mac: "88:92:CC:EF:90:33"
+  class_of_device: 0x00240404
+  confidence: verified
+  captured: "2026-12-07"
+  note: "OnePlus is owned by OPPO; vendor service literally named 'enco link'. Control is Bluetooth Classic RFCOMM, NOT BLE GATT. A GATT/ATT endpoint exists at L2CAP PSM 31 but the vendor control channels are RFCOMM."
+
+# RFCOMM channels discovered via tools/sdp_browse.py (SDP browse of the bond).
+channels:
+  15:
+    name: enco_link
+    sdp_uuid: 0000079a-d102-11e1-9b23-00025b00a5a5
+    role: "connected-device / multipoint state (reports the paired hosts)"
+    confidence: verified
+  17:
+    name: telemetry
+    sdp_uuid: df21fe2c-2515-4fdb-8886-f12c4d67927c
+    sdp_service_name: "RFCOMM COM"
+    role: "device telemetry (own MAC, battery, ...)"
+    confidence: verified
+  29:
+    name: watch
+    sdp_uuid: "99999999-9999-9999-9999-999999999999"
+    role: "unknown - advertised in SDP, silent when idle (no capture yet)"
+    confidence: unknown
+  3:
+    name: hfp
+    sdp_uuid: 0000111e-0000-1000-8000-00805f9b34fb
+    role: "HFP Hands-Free call-audio control"
+    confidence: verified
+    note: "SDP service presence verified; HFP AT/codec exchange NOT captured. Classic+HFP, distinct from A2DP (L2CAP PSM 25) and AVRCP (L2CAP PSM 23)."
+
+# -----------------------------------------------------------------------------
+# VERIFIED frames. Each is backed by the capture named in capture_ref.
+# -----------------------------------------------------------------------------
+frames:
+
+  # --- Channel 15 "enco link" ------------------------------------------------
+  - channel: 15
+    name: connected_hosts
+    direction: device->host            # host->device framing UNKNOWN
+    confidence: verified
+    capture_ref: captures/raw/enco_link_idle_2026-12-07.bin
+    framing:
+      # aa <len> 00 00 04 02 <seq> <body...>
+      sync:
+        offset: 0
+        length: 1
+        value: 0xAA
+        confidence: verified
+      len:
+        offset: 1
+        length: 1
+        note: "count of bytes AFTER the aa/len pair; len == len(frame) - 2"
+        confidence: verified
+      header:
+        offset: 2
+        length: 4
+        value: [0x00, 0x00, 0x04, 0x02]
+        confidence: verified
+      seq:
+        offset: 6
+        length: 1
+        note: "sequence counter; observed 0x01 -> 0x02 across two pushes"
+        confidence: verified
+      body:
+        offset: 7
+        note: "host records; see fields. Exact inter-record tag/length bytes NOT fully reverse-engineered."
+        confidence: experimental
+    fields:
+      - name: seq
+        offset: 6
+        type: u8
+        confidence: verified
+      - name: host_name
+        type: len8_ascii
+        confidence: verified
+        note: "1-byte length prefix then ASCII. Two present: the other host's name and a second device name (multipoint). Captured: 'gautham-loq', 'OnePlus Nord 5'."
+      - name: host_mac
+        type: mac_le6
+        confidence: experimental
+        note: "6-byte BT MAC, little-endian. First at frame offset 11 (fixed slot before any variable-length field); the second follows the first host name. Byte offset of the second is content-dependent, hence experimental. Captured: C0:35:32:4E:C7:84 and 7C:F0:E5:EC:AB:B6."
+    body_len_hint:
+      offset: 7
+      length: 2
+      endian: little
+      confidence: experimental
+      note: "body[0:2] LE = 47 == bytes remaining after it in this capture. Single-capture inference, not asserted."
+
+  # --- Channel 17 "RFCOMM COM" -----------------------------------------------
+  # Every ch17 frame: 03 <op> 00 <len> <payload[len]>, frames concatenated.
+  - channel: 17
+    name: telemetry_op01
+    direction: device->host
+    confidence: verified
+    capture_ref: captures/raw/ch17_idle_2026-12-07.bin
+    op: 0x01
+    framing:
+      prefix: {offset: 0, length: 1, value: 0x03, confidence: verified}
+      op:     {offset: 1, length: 1, value: 0x01, confidence: verified}
+      pad:    {offset: 2, length: 1, value: 0x00, confidence: verified}
+      len:    {offset: 3, length: 1, confidence: verified}
+      payload: {offset: 4, confidence: verified}
+    fields:
+      - name: payload
+        offset: 4
+        length: 3
+        type: raw
+        confidence: verified
+        note: "observed bytes 75 41 0d; MEANING UNKNOWN (do not interpret)."
+
+  - channel: 17
+    name: telemetry_mac
+    direction: device->host
+    confidence: verified
+    capture_ref: captures/raw/ch17_idle_2026-12-07.bin
+    op: 0x02
+    framing:
+      prefix: {offset: 0, length: 1, value: 0x03, confidence: verified}
+      op:     {offset: 1, length: 1, value: 0x02, confidence: verified}
+      pad:    {offset: 2, length: 1, value: 0x00, confidence: verified}
+      len:    {offset: 3, length: 1, value: 0x06, confidence: verified}
+      payload: {offset: 4, length: 6, confidence: verified}
+    fields:
+      - name: bud_mac
+        offset: 4
+        length: 6
+        type: mac_be6
+        confidence: verified
+        note: "the buds' own MAC, big-endian as printed. Captured: 88:92:CC:EF:90:33."
+
+  - channel: 17
+    name: telemetry_battery
+    direction: device->host
+    confidence: verified
+    capture_ref: captures/raw/ch17_idle_2026-12-07.bin
+    op: 0x03
+    framing:
+      prefix: {offset: 0, length: 1, value: 0x03, confidence: verified}
+      op:     {offset: 1, length: 1, value: 0x03, confidence: verified}
+      pad:    {offset: 2, length: 1, value: 0x00, confidence: verified}
+      len:    {offset: 3, length: 1, value: 0x03, confidence: verified}
+      payload: {offset: 4, length: 3, confidence: verified}
+    fields:
+      - name: left
+        offset: 4
+        length: 1
+        type: u8_percent
+        confidence: verified
+      - name: right
+        offset: 5
+        length: 1
+        type: u8_percent
+        confidence: verified
+      - name: case
+        offset: 6
+        length: 1
+        type: u8_percent
+        confidence: verified
+    cross_check: "bluetoothctl independently reported Battery 100% at the same time; captured payload 64 64 3c => L=100 R=100 case=60."
+
+  # ---------------------------------------------------------------------------
+  # TODO STUBS - UNVERIFIED. NOT backed by any capture (capture_ref: null).
+  # Structure placeholders only, so codec.py and the Android registry have the
+  # names ready. confidence: unknown => the encoder REFUSES to emit these, and
+  # the decoder will never claim to recognise them. Fill ONLY from a capture.
+  # Do NOT invent opcodes (op: null until a capture supplies the byte).
+  # ---------------------------------------------------------------------------
+  - channel: 17
+    name: anc_mode
+    direction: host->device
+    confidence: unknown
+    capture_ref: null
+    op: null
+    todo: "Capture an ANC on/off/transparency toggle (isolate one change) to learn the opcode and payload. Unknown whether ANC is on-bud or phone-side DSP."
+
+  - channel: 17
+    name: eq
+    direction: host->device
+    confidence: unknown
+    capture_ref: null
+    op: null
+    todo: "Capture an EQ preset/custom-curve change. Unknown whether EQ is on-bud or phone-side DSP."
+
+  - channel: 17
+    name: gesture
+    direction: host->device
+    confidence: unknown
+    capture_ref: null
+    op: null
+    todo: "Capture a tap/hold gesture-remap change to learn opcode + action encoding."
+
+  - channel: 17
+    name: fw_version
+    direction: device->host
+    confidence: unknown
+    capture_ref: null
+    op: null
+    todo: "Capture a firmware-version query/response. Not seen in the idle telemetry push."

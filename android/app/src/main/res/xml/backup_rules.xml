@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- No app data is backed up: the app holds only live, re-derivable device
+     telemetry. Nothing sensitive is persisted. -->
+<full-backup-content />

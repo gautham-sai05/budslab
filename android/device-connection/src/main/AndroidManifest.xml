@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Permissions are declared by the app module; this library needs the
+     BLUETOOTH_CONNECT permission to open the RFCOMM socket, declared there. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" />

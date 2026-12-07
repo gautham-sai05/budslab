@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Base theme. Material 3 colours are supplied at runtime by Compose
+         (dynamic colour on API 31+); this is the launch/splash theme host. -->
+    <style name="Theme.BudsLab" parent="android:Theme.Material.Light.NoActionBar" />
+</resources>
