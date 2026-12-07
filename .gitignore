@@ -14,6 +14,10 @@ firmware/blobs/
 *.odex
 *.vdex
 
+# Tool byproducts (androguard/apktool debug traces may quote app internals)
+androguard.log
+apktool.log
+
 # Private captures: raw HCI logs may contain personal data.
 # Only sanitised, reviewed captures under captures/public/ are committed.
 captures/raw/

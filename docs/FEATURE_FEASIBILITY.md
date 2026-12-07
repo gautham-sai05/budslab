@@ -69,3 +69,27 @@ Only read-only telemetry, and only partially:
 No row graduates to `VERIFIED`/`IMPLEMENTABLE` for a *control* without a capture of the
 command and its effect, isolating one variable. Cross-model evidence keeps a row at
 `THEORETICAL` only.
+
+---
+
+## Update 2026-12-08 (EXP-0006 → EXP-0010) — several rows have moved
+
+The matrix above was written before the Melody SDK was mined and before bidirectional comms.
+Corrections, newest evidence wins (originals left in place, not retro-fitted):
+
+| Feature | Was | Now | Why |
+|---|---|---|---|
+| **ANC on/off/transparency/adaptive** | `THEORETICAL` | **`VERIFIED`** | EXP-0009: SET `0x0404` `[01,01,mode]`, audible on device, `0x8404 00` ack. First working control. |
+| **Own MAC / capability set / connect handshake** | partial | **`VERIFIED`** | EXP-0008: round-trip `0x0100`/`0x0200`/`0x010C`; 9-event capability set read. |
+| **EQ / bass / game / key-function / tap-level** | `THEORETICAL` | **`IMPLEMENTABLE`** | apk_analysis 03/04: opcode + payload layout recovered from SDK (`EqInfo`,`BassEngineInfo`,`GameSoundInfo`,`KeyFunctionInfo`). Needs one stock-app HCI capture each to reach the wire. |
+| **ANC strength / level** | `THEORETICAL` | **`IMPLEMENTABLE`** | `0x0404` modeType `0x02` + `CurrentNoiseModeInfo.mLevel` (0..255). |
+| **Call-mic quality (ANC-vs-mic)** | `THEORETICAL` | **`HARDWARE-LIMITED`** | EXP-0006: whole-SDK grep finds NO mic/beamform/wind/uplink command. Only host lever is ANC mode. Mic DSP is bud-side firmware. See [MICROPHONE_INVESTIGATION.md](MICROPHONE_INVESTIGATION.md). |
+| **Firmware update (OTA)** | `UNKNOWN` | **`IMPLEMENTABLE` but OUT OF SCOPE** | apk_analysis 05: full GAIA VM-Upgrade state machine recovered. Flashing prohibited (rule 6); read-only version/sync query only. |
+
+**Protocol-reliability enabler (EXP-0010):** the enco-link parser is now the correct two-layer
+model with multi-byte LEB128 and FSN fragment reassembly (`EncoLinkReassembler`). This is what makes
+the longer `IMPLEMENTABLE` exchanges (EQ curves, ear-scan, OTA version query) parseable at all — the
+old fixed-header decoder would have mis-read any multi-fragment response.
+
+Full current picture: [COMPLETE_HARDWARE_CAPABILITY_MAP.md](COMPLETE_HARDWARE_CAPABILITY_MAP.md) and
+[HIDDEN_FEATURES.md](HIDDEN_FEATURES.md).
