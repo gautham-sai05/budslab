@@ -11,6 +11,93 @@ recovered from code), `EXPERIMENTAL` (partial/observed-once), or `THEORETICAL` (
 
 ---
 
+## 0. Command opcode map — mined from the stock-app command dispatch (EXP-0012)
+
+The stock Melody SDK's command-dispatch classes embed a `cmd=0x<hex>` log string per command.
+Decoding every one gives the command's opcode and name. This is the backbone of the feature list
+below. Confidence: **`IMPLEMENTABLE`** for every row — the opcode/name is recovered from the app, but
+NOT yet seen on the wire to *this* unit, so none is `VERIFIED` (CLAUDE.md rule 1 & the §55 opcode
+rule). Source: derived interface fact, not quoted source (the decompiled tree stays private, rule 7).
+
+> **Important reading of the "UNSUPPORTED" log.** Each opcode is printed by a line worded
+> `"<method> UNSUPPORTED cmd=0x…"`. That wording is a **lazy-log supplier on a code-dispatch branch —
+> it is NOT evidence the device rejects the command.** Proof: `setSupportNoiseReduction = 0x0404`
+> carries the exact same "UNSUPPORTED" wording, yet `0x0404` is our independently **VERIFIED, working**
+> ANC SET (registry `anc_set`, EXP-0010). So "UNSUPPORTED" marks an SDK dispatch path on this build,
+> not a device capability verdict. Earlier notes that read spatial/AI "UNSUPPORTED" as *device*
+> rejection are **corrected by this**: the log says nothing about what the buds accept. Only a capture
+> or a careful host→device probe decides that. The same `0x0404` match also cross-validates the whole
+> decimal→hex decode and confirms these are real command codes.
+
+**GET group `0x01xx`** (request; device replies `0x81xx`):
+
+| cmd | name | feature |
+|---|---|---|
+| `0x0100` | getRemoteCapability | handshake capability set |
+| `0x0101` | getRemoteMTU | link MTU |
+| `0x0103` | getRemotePID | product id |
+| `0x0107` | getUpgradeCapability | OTA capability (read-only) |
+| `0x010C` | getIntelligentNoiseReductionMode / getNoiseReductionSwitchMode | ANC state |
+| `0x010D` | getFeatureSwitchStatus | per-feature enable bits |
+| `0x0115` | getHearingEnhancementData | personalised-audio profile |
+| `0x0118` | getEarRestoreData | ear-scan restore blob |
+| `0x011E` | getEarScanData | ear-scan data **(framing VERIFIED, EXP-0011)** |
+| `0x0126` | getSpineHistoryData | posture/"spine" history |
+| `0x0127` | getScreenOffBroadcastDelayTime | power/broadcast timing |
+| `0x0129` | getSpineCalibratedState | posture calibration state |
+| `0x012A` | getHeadsetSpatialType | spatial-audio state |
+| `0x0136` | getLeBrSwitchStateInfo | LE-Audio ↔ BR/EDR switch state |
+
+**SET group `0x04xx`** (command; device replies `0x84xx`):
+
+| cmd | name | user-facing feature |
+|---|---|---|
+| `0x0400` | setFindMode | **Find-my / locate buds** (play tone) |
+| `0x0403` | setSwitchFeature | generic per-feature toggle |
+| `0x0404` | setCurrentNoiseReduction / setSupportNoiseReduction | **ANC mode — VERIFIED** |
+| `0x0405` | switchCompactnessDetectionStatus | **in-ear / fit-seal detection** |
+| `0x0406` | setEqMode | **EQ preset select** |
+| `0x0408` | setRelatedDeviceInfo | paired-device metadata |
+| `0x040D` | processHearingEnhancementDetection | hearing-test step |
+| `0x040E` | sendProcessHearingDetectionData / switchProcessHearingDetectionParams | hearing-test data |
+| `0x040F` | setSystemCameraStatus | **camera-shutter gesture hook** |
+| `0x0410` | setZenModeCheckInformation | **Zen Mode** |
+| `0x0411` | setEarRestoreData | ear-scan restore |
+| `0x0412` | setPersonalizedNoiseReduction | **personalised ANC** |
+| `0x0413` | setHostTriangleInfo | fit "triangle" calibration |
+| `0x0414` | setFreeDialogRecoveryTime | translate/dialog timing |
+| `0x0415` | sendProcessEarScanData | **ear-scan measurement** |
+| `0x0417` | setTone | custom tone / zen sound |
+| `0x0418` | setEqInfo | **custom EQ bands** |
+| `0x0419` | sendHostCapabilitiesToDevice | handshake (host→device caps) |
+| `0x041A` | setHighAudioCodecType | **hi-res codec select (LHDC/LDAC tier)** |
+| `0x041B` | setBassEngineValue | **bass boost level** |
+| `0x041E` | setSpatialAudioType | **spatial audio** |
+| `0x041F` | setDeviceBuildModel | device model string |
+| `0x0420` | setGameStatus | **game / low-latency mode** |
+| `0x0421` | setSpineRangeDetection | posture detection |
+| `0x0422` | setHeadsetSpatialType | **spatial head-tracking type** |
+| `0x0423` | setGameSoundTypeEnable | **game sound profile** |
+| `0x0424` | setLeAudioAction | **LE Audio switch** |
+| `0x0425` | setAISummaryType | AI summary (cloud/account-gated) |
+| `0x0426` | syncAIPromptSound | AI prompt sound |
+| `0x0427` | setVolumeValueInfo | **absolute volume set** |
+| `0x0428` | setTranslationAppStatus | live-translate app state |
+| `0x0429` | operateMultiConnectHandheldDevice | **multipoint device control** |
+| `0x042D` | setTapLevelSettingValue | **tap sensitivity (gesture)** |
+| `0x042E` | setVoiceMultiConversationStatus | multi-conversation voice |
+| `0x0433` | setLeBrSwitchState | LE-Audio ↔ BR/EDR switch |
+
+Gesture *action* remap (`setKeyFunctions` / `KeyFunctionInfo`) has **no standalone opcode** in the
+dispatch log — it is carried on a more general function/feature command (candidate `0x0403`
+setSwitchFeature). Pinning it is a top target for the HCI capture.
+
+Promotion path for any row: capture the stock app toggling that feature (read-only HCI snoop), decode
+the ch15 enco-link frame with `EncoLinkReassembler`, confirm cmd + payload, THEN a single watched
+host→device replay (CLAUDE.md rule 6 gate). `0x0404` has completed this; the rest are next.
+
+---
+
 ## A. Unused subscribable event IDs (highest confidence lead)
 
 EXP-0008 read the device's own notification-capability set from the `0x8200` reply:
@@ -65,9 +152,13 @@ reuses the OTA transport.
 
 `DeviceInfo.mHeadsetSpatialType`, `mRequestedPhoneSpatialMode`, `mHeadMotionType`,
 `HeadMotionTryResult`; Android flags `headtrackerCodecCapability` and `leaudioDynamicSpatialAudio`
-are **enabled**. But the SDK's `setSpatialAudioType` logs `UNSUPPORTED cmd=0x…` in this build.
+are **enabled**. Opcodes (§0): `setSpatialAudioType 0x041E`, `setHeadsetSpatialType 0x0422`,
+`getHeadsetSpatialType 0x012A`. The SDK prints these under the `UNSUPPORTED cmd=0x…` log — but per
+§0 that wording is a code-path tag, **not** a device-rejection verdict (same wording appears on the
+working ANC `0x0404`), so it does **not** establish that the buds refuse spatial.
 
-- **Confidence:** `THEORETICAL` — advertised at the Android layer, app-gated at the SDK layer.
+- **Confidence:** `IMPLEMENTABLE` (opcodes recovered) — reachability on this unit is `THEORETICAL`
+  until captured, not "app-gated" as previously stated.
 - **Next experiment:** capture whether the stock app ever sends a spatial SET on this hardware; if it
   only toggles an Android-side head-tracker (not an enco-link command), the lever is in AOSP, not the
   buds. Distinguish bud-side spatial from phone-side head-tracking. See
@@ -98,10 +189,11 @@ UI package (audio/battery/button/cover checks). Suggests a device self-test / de
 ## H. GmnVoiceAssist / AI features
 
 `GmnVoiceAssistConfig`, `DeviceInfo.mAISummaryType`, `mAITranslationAppStatus`, `mTranslateAudioFocus`;
-`setAISummaryType` logs `UNSUPPORTED` in this build.
+opcodes `setAISummaryType 0x0425`, `syncAIPromptSound 0x0426`, `setTranslationAppStatus 0x0428`. These
+print under the `UNSUPPORTED` log, which per §0 is a code-path tag, not a device verdict.
 
 - **Confidence:** `THEORETICAL` — likely region/account-gated cloud features, probably not a bud-local
-  capability.
+  capability (the cloud-gating, not the log wording, is the reason).
 - **Next experiment:** none on-device; note as app/cloud-side and deprioritise for a local companion.
 
 ---

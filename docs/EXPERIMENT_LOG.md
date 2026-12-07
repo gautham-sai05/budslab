@@ -341,3 +341,43 @@ anyone can re-run it. No entry may assert a result the stored data does not show
   connected-hosts frame with host names/MACs, and ear-scan data; do NOT commit),
   `captures/raw/probe_011e_2026-12-08.log`. Regression test (dummy payload, no personal bytes):
   `test_enco_link_0x811e_regression_the_old_parser_misread` in `tests/test_protocol.py`.
+
+---
+
+## EXP-0012 — Full command opcode map mined from the stock-app command dispatch
+- **Date:** 2026-12-08
+- **Operator:** Agent 0 (lead, main thread). STATIC analysis of the already-decompiled Melody SDK
+  (`research/decompiled/`, gitignored). No device interaction; no writes.
+- **Method:** the SDK's command-dispatch classes (`…/protocol/commands/{h,i,j,k,…}.txt`) embed one
+  lazy-log `Supplier` per command, each returning a string `"<method> UNSUPPORTED cmd=0x" +
+  Integer.toHexString(N)`. Parsed every `"<name> … cmd=0x"` paired with its following
+  `com.google.gson.internal.a.i(N, sb)` across all dispatch files and converted N (decimal) → hex.
+- **Observations:** **49 distinct command opcodes** recovered (GET group `0x01xx`, SET group
+  `0x04xx`). Full table in `docs/HIDDEN_FEATURES.md §0` and the headline SETs in
+  `protocol/registry.yaml` (confidence: implementable). Highlights: `setFindMode 0x0400`,
+  `setEqMode 0x0406`, `switchCompactnessDetectionStatus 0x0405` (fit/in-ear), `setEqInfo 0x0418`
+  (custom EQ), `setHighAudioCodecType 0x041A`, `setBassEngineValue 0x041B`,
+  `setSpatialAudioType 0x041E`, `setGameStatus 0x0420`, `setHeadsetSpatialType 0x0422`,
+  `setVolumeValueInfo 0x0427`, `setTapLevelSettingValue 0x042D`.
+- **Two cross-checks that validate the decode:**
+  1. `setSupportNoiseReduction / setCurrentNoiseReduction = 1028 = 0x0404` — identical to our
+     independently **VERIFIED** ANC SET (`anc_set`, EXP-0009/0010). Same opcode, two independent
+     sources → the decimal→hex reading and the "these are real command codes" claim both hold.
+  2. `getEarScanData = 0x011E` — matches the ear-scan GET whose framing we VERIFIED in EXP-0011.
+- **Key correction (propagated to HIDDEN_FEATURES §0, SPATIAL_AUDIO_RESEARCH):** the `"UNSUPPORTED
+  cmd=0x…"` wording is a **code-dispatch-path log tag, NOT a device-rejection verdict** — proven by
+  the fact that the working, VERIFIED ANC `0x0404` prints the exact same wording. Earlier notes that
+  read spatial/AI "UNSUPPORTED" as evidence the device refuses those commands are **withdrawn**; the
+  log says nothing about device acceptance. Only a capture or a watched probe decides that.
+- **Gap:** gesture *action* remap (`setKeyFunctions`/`KeyFunctionInfo`) has **no standalone opcode**
+  in the dispatch log — it rides a more general function/feature command (candidate
+  `setSwitchFeature 0x0403`). Pinning it is the top HCI-capture target.
+- **Confidence:** IMPLEMENTABLE for every opcode (interface fact recovered from app code; NOT seen
+  on the wire to this unit). The encoder still REFUSES to emit all of them (confidence != verified);
+  test `test_encoder_refuses_implementable_mined_opcodes` enforces this.
+- **Promotion path:** per feature — read-only HCI snoop of the stock app toggling it →
+  `EncoLinkReassembler` decode of the ch15 frame → confirm cmd + payload → one watched host→device
+  replay (CLAUDE.md rule 6 gate). `0x0404` has completed this loop; the rest are next.
+- **Source location:** `research/decompiled/…/protocol/commands/` (gitignored; proprietary source
+  NOT committed). Only the derived opcode→name facts are published, consistent with the existing
+  public registry entries and CLAUDE.md rule 7.

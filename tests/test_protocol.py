@@ -107,14 +107,30 @@ def test_encoder_roundtrips_a_verified_frame():
 
 
 def test_encoder_refuses_unverified_frame():
-    # anc_mode is a confidence:unknown TODO stub -> must raise, never guess.
-    assert FRAMES_BY_NAME["anc_mode"]["confidence"] == "unknown"
+    # gesture_remap is a confidence:unknown TODO stub -> must raise, never guess.
+    assert FRAMES_BY_NAME["gesture_remap"]["confidence"] == "unknown"
     try:
-        encode_frame("anc_mode", b"\x01")
+        encode_frame("gesture_remap", b"\x01")
     except EncoderRefused:
         pass
     else:
         raise AssertionError("encoder emitted bytes for an unverified frame")
+
+
+def test_encoder_refuses_implementable_mined_opcodes():
+    # EXP-0012 mined opcodes are IMPLEMENTABLE (recovered from the app) but NOT
+    # verified on the wire -> the encoder must still refuse to emit them.
+    for name in ("eq_mode", "eq_custom", "game_mode", "find_mode", "spatial_audio_set"):
+        entry = FRAMES_BY_NAME[name]
+        assert entry["confidence"] == "implementable"
+        assert entry.get("capture_ref") is None
+        assert isinstance(entry["cmd"], int)        # opcode is known
+        try:
+            encode_frame(name, b"\x01")
+        except EncoderRefused:
+            pass
+        else:
+            raise AssertionError(f"encoder emitted an unverified opcode {name}")
 
 
 def test_encoder_refuses_a_device_to_host_push():
@@ -141,9 +157,12 @@ def test_encoder_builds_verified_ch15_anc_set_and_roundtrips():
 
 def test_registry_transport_and_todo_stubs_present():
     assert REGISTRY["transport"] == "rfcomm-classic"
-    for stub in ("anc_mode", "eq", "gesture", "fw_version"):
+    # gesture_remap + fw_version_query remain confidence:unknown (opcode not yet
+    # isolated); they must have no capture and no concrete cmd.
+    for stub in ("gesture_remap", "fw_version_query"):
         assert FRAMES_BY_NAME[stub]["confidence"] == "unknown"
         assert FRAMES_BY_NAME[stub].get("capture_ref") is None
+        assert FRAMES_BY_NAME[stub].get("cmd") is None
 
 
 # ---------------------------------------------------------------------------

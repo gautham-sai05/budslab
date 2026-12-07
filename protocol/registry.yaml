@@ -221,37 +221,81 @@ frames:
   # the decoder will never claim to recognise them. Fill ONLY from a capture.
   # Do NOT invent opcodes (op: null until a capture supplies the byte).
   # ---------------------------------------------------------------------------
-  - channel: 17
-    name: anc_mode
+  # IMPLEMENTABLE enco-link commands mined from the stock-app command dispatch
+  # (EXP-0012). The opcode/name is recovered from the app; the payload is NOT yet
+  # confirmed on the wire to THIS unit, so confidence: implementable (NOT verified
+  # => the encoder still refuses to emit these). capture_ref: null until an HCI
+  # snoop of the stock app toggling the feature confirms cmd + payload. The FULL
+  # 49-opcode table lives in docs/HIDDEN_FEATURES.md §0; the headline few are here.
+  # NOTE: the app's "UNSUPPORTED cmd=0x" log is a code-path tag, NOT a device
+  # rejection (the VERIFIED ANC 0x0404 carries the same wording). See §0.
+  - channel: 15
+    name: eq_mode
     direction: host->device
-    confidence: unknown
+    cmd: 0x0406
+    response_cmd: 0x8406
+    confidence: implementable
     capture_ref: null
-    op: null
-    todo: "Capture an ANC on/off/transparency toggle (isolate one change) to learn the opcode and payload. Unknown whether ANC is on-bud or phone-side DSP."
+    source: decompiled Melody dispatch (setEqMode); interface fact only
+    todo: "Capture an EQ preset change over HCI snoop to confirm payload (preset index encoding), then one watched replay."
 
-  - channel: 17
-    name: eq
+  - channel: 15
+    name: eq_custom
     direction: host->device
-    confidence: unknown
+    cmd: 0x0418
+    response_cmd: 0x8418
+    confidence: implementable
     capture_ref: null
-    op: null
-    todo: "Capture an EQ preset/custom-curve change. Unknown whether EQ is on-bud or phone-side DSP."
+    source: decompiled Melody dispatch (setEqInfo); interface fact only
+    todo: "Capture a custom EQ-band change to learn per-band payload layout."
 
-  - channel: 17
-    name: gesture
+  - channel: 15
+    name: game_mode
     direction: host->device
-    confidence: unknown
+    cmd: 0x0420
+    response_cmd: 0x8420
+    confidence: implementable
     capture_ref: null
-    op: null
-    todo: "Capture a tap/hold gesture-remap change to learn opcode + action encoding."
+    source: decompiled Melody dispatch (setGameStatus); interface fact only
+    todo: "Capture game/low-latency-mode toggle to confirm on/off payload."
 
-  - channel: 17
-    name: fw_version
-    direction: device->host
+  - channel: 15
+    name: find_mode
+    direction: host->device
+    cmd: 0x0400
+    response_cmd: 0x8400
+    confidence: implementable
+    capture_ref: null
+    source: decompiled Melody dispatch (setFindMode); interface fact only
+    todo: "Capture find-my / locate-buds (play tone) toggle to confirm payload."
+
+  - channel: 15
+    name: spatial_audio_set
+    direction: host->device
+    cmd: 0x041E
+    response_cmd: 0x841E
+    confidence: implementable
+    capture_ref: null
+    source: decompiled Melody dispatch (setSpatialAudioType); interface fact only
+    todo: "Capture spatial-audio toggle; also setHeadsetSpatialType 0x0422. See docs/SPATIAL_AUDIO_RESEARCH.md."
+
+  - channel: 15
+    name: gesture_remap
+    direction: host->device
+    cmd: null
     confidence: unknown
     capture_ref: null
-    op: null
-    todo: "Capture a firmware-version query/response. Not seen in the idle telemetry push."
+    source: "setKeyFunctions/KeyFunctionInfo in SDK; NO standalone opcode in dispatch log (likely rides setSwitchFeature 0x0403)."
+    todo: "Capture a tap/hold gesture-remap change to pin the opcode + action encoding. Top HCI-capture target."
+
+  - channel: 15
+    name: fw_version_query
+    direction: host->device
+    cmd: null
+    confidence: unknown
+    capture_ref: null
+    source: "candidate GETs: getRemotePID 0x0103, getUpgradeCapability 0x0107 (read-only OTA sync)."
+    todo: "Capture the stock app's update-check to learn the firmware-version string, read-only (no OTA START/DATA)."
 
   - channel: 15
     name: anc_set

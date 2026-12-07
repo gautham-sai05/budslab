@@ -11,7 +11,7 @@ capability sweep (EXP-0008). Nothing here is a fabricated feature.
 |---|---|---|
 | Head-motion / head-tracking data types in the SDK | `com.oplus.melody.btsdk.api.data.HeadMotionTryResult` (class present) | The SDK models head-motion results → the product line supports head tracking. **IMPLEMENTABLE** interface, feature presence on *this* unit unconfirmed. |
 | `headtrackerCodecCapability` enabled on the phone | Phone BT flags (see CLAUDE.md / `research/phone/`) | The phone stack advertises a head-tracker codec capability. **VERIFIED** (phone-side flag); says nothing on its own about the buds. |
-| Spatial-audio SET command exists in the app | `protocol/commands/h.txt` case: `setSpatialAudioType UNSUPPORTED cmd=0x…` (opcode 1054 / 0x041E family, group 0x0400 SET) | The app has a `setSpatialAudioType` path, but the decompiled branch logs **UNSUPPORTED** for the relevant cmd on this SDK build. **EXPERIMENTAL** — the opcode exists; whether the Buds 4 honor it is unverified. |
+| Spatial-audio SET commands exist in the app | Command dispatch (EXP-0012): `setSpatialAudioType 0x041E`, `setHeadsetSpatialType 0x0422`, `getHeadsetSpatialType 0x012A` | The opcodes are recovered. They print under an `UNSUPPORTED cmd=0x…` log, but that wording is a **code-path tag, not a device verdict** — the working ANC `0x0404` carries the identical wording (see HIDDEN_FEATURES §0). **IMPLEMENTABLE** opcode; device acceptance unverified. |
 | No spatial field in any captured telemetry | EXP-0004/0008 captures | No spatial-audio state has been observed on the wire. |
 
 ## 2. Assessment
@@ -20,10 +20,12 @@ capability sweep (EXP-0008). Nothing here is a fabricated feature.
   flag together make head-tracked spatial audio **IMPLEMENTABLE** at the platform level. This is a
   platform capability statement, NOT proof the Buds 4 render spatialized audio — that would need an
   on-device check.
-- **Control opcode:** `setSpatialAudioType` is present but its handler logged **UNSUPPORTED** for the
-  captured cmd on this SDK version. So the control is **EXPERIMENTAL / possibly FIRMWARE-DEPENDENT**:
-  it may require a device/firmware that advertises the capability, or a different cmd than the one
-  seen. Do not expose it as a working control.
+- **Control opcode:** `setSpatialAudioType` (`0x041E`) and `setHeadsetSpatialType` (`0x0422`) are
+  present in the dispatch. They print under an `UNSUPPORTED cmd=0x…` log, but that is an SDK code-path
+  tag, **not** proof the device rejects them (the working ANC `0x0404` shares the wording — see
+  HIDDEN_FEATURES §0). So the control is **IMPLEMENTABLE** at the opcode level; whether the Buds 4
+  honour it is unverified and **FIRMWARE-DEPENDENT**. Do not expose it as a working control until
+  captured or probed.
 - **Rendering location:** spatial audio on TWS earbuds is typically a **phone-side** render (Android
   spatializer / Dolby) feeding a head-tracking stream, with the buds supplying head-pose. This is a
   distinct pipeline from on-bud DSP — per CLAUDE.md rule 3 we do not conflate them. Which side renders
@@ -32,7 +34,8 @@ capability sweep (EXP-0008). Nothing here is a fabricated feature.
 ## 3. Confidence summary
 
 - Head-tracking is a product capability of the line: **IMPLEMENTABLE**.
-- A spatial-audio SET opcode exists in the app: **EXPERIMENTAL** (logged UNSUPPORTED on this build).
+- Spatial-audio SET/GET opcodes exist in the app (`0x041E`/`0x0422`/`0x012A`): **IMPLEMENTABLE**
+  (the `UNSUPPORTED` log is a code-path tag, not a device verdict).
 - The Buds 4 actually producing spatialized output under our control: **THEORETICAL** — unverified.
 - Usable through BudsLab today: **No.** The app correctly lists Spatial audio under "Not yet
   supported"; it is not wired to any control.
