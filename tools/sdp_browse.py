@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import socket
 import struct
 import sys
@@ -139,11 +140,40 @@ def parse_de(buf: bytes, off: int = 0):
 
 
 # --------------------------------------------------------------------------
+def bt_connect(sock: socket.socket, target, timeout: float = 20.0) -> None:
+    """Connect a Bluetooth socket, tolerating BlueZ's EINPROGRESS.
+
+    The Linux Bluetooth stack returns EINPROGRESS from connect() on L2CAP and
+    RFCOMM sockets even when they are in blocking mode, because the ACL link to
+    the remote device must be established first. The connection then completes
+    asynchronously. Treating EINPROGRESS as a failure makes a perfectly
+    reachable device look absent -- so wait for writability and read SO_ERROR
+    to find out what actually happened.
+    """
+    import errno
+    import select
+
+    try:
+        sock.connect(target)
+        return
+    except OSError as e:
+        if e.errno not in (errno.EINPROGRESS, errno.EALREADY, errno.EAGAIN):
+            raise
+
+    _, writable, _ = select.select([], [sock], [], timeout)
+    if not writable:
+        raise TimeoutError(f"connect to {target} timed out after {timeout}s")
+
+    err = sock.getsockopt(socket.SOL_SOCKET, socket.SO_ERROR)
+    if err != 0:
+        raise OSError(err, os.strerror(err))
+
+
 def sdp_query(addr: str, search_uuid: int = PUBLIC_BROWSE_ROOT, timeout: float = 15.0) -> list:
     """ServiceSearchAttributeRequest for all attributes of all services."""
     sock = socket.socket(socket.AF_BLUETOOTH, socket.SOCK_SEQPACKET, socket.BTPROTO_L2CAP)
+    bt_connect(sock, (addr, SDP_PSM), timeout=timeout)
     sock.settimeout(timeout)
-    sock.connect((addr, SDP_PSM))
 
     attr_lists = []
     cont = b"\x00"
@@ -247,9 +277,25 @@ def main() -> int:
     try:
         records = sdp_query(args.address, timeout=args.timeout)
     except OSError as e:
+        import errno as _errno
         print(f"[!] could not reach {args.address}: {e}", file=sys.stderr)
-        print("    The device must be powered on and in range.", file=sys.stderr)
-        print("    For earbuds: take them OUT of the charging case.", file=sys.stderr)
+        if e.errno in (_errno.EHOSTDOWN, _errno.ETIMEDOUT, _errno.ENOTCONN, _errno.EALREADY):
+            print("""
+    The device is not answering page scans. For earbuds, the usual cause is
+    NOT that they are in the case -- it is that they are already connected to
+    another host. A TWS earbud holding an active link to its phone stops being
+    connectable from anywhere else.
+
+    To free it up, in order of preference:
+      1. On the phone, disconnect the earbuds (Settings > Bluetooth > the
+         device > Disconnect), or turn the phone's Bluetooth off.
+      2. Or put the earbuds into pairing mode (hold the case button) so they
+         page-scan again.
+      3. Confirm they are reachable from here with:
+             bluetoothctl scan on      # the MAC should appear with an RSSI
+""", file=sys.stderr)
+        elif e.errno == _errno.ECONNREFUSED:
+            print("    The device is reachable but refused SDP (PSM 1).", file=sys.stderr)
         return 1
     except Exception as e:  # noqa: BLE001
         print(f"[!] SDP query failed: {e}", file=sys.stderr)
