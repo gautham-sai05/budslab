@@ -214,6 +214,173 @@ class Ch17Frame:
     note: str = ""
 
 
+@dataclass
+class EncoLinkPacket:
+    """One reassembled enco-link packet (the layer ABOVE link framing).
+
+    Verified structure (EXP-0006/0008, research/apk_analysis/01_FRAMING.md):
+      packet = <cmd u16 LE> <seq u8> <plen u16 LE> <payload[plen]>
+    with the command's bit15 (0x8000) marking a response and bits 8..14 the
+    module group. The link layer that carried it (sync, LEB128 length, FSN
+    fragmentation) has already been stripped and, if fragmented, reassembled.
+    """
+    cmd: int
+    seq: int
+    plen: int
+    payload: bytes
+    is_response: bool
+    request_cmd: int          # cmd with the response bit cleared
+    group: int                # cmd & 0x7F00
+    fragments: int = 1        # how many link frames were reassembled into this
+    valid: bool = True
+    note: str = ""
+
+
+# Sentinel object for EncoLinkReassembler._step.
+_NEED_MORE = object()
+
+
+def _read_leb128(buf, start: int):
+    """Decode an unsigned LEB128 starting at `start`.
+
+    Returns (value, n_bytes). Returns (None, 0) if the varint is not yet
+    complete in `buf` (the continuation bit is set on the last available byte).
+    """
+    value = 0
+    shift = 0
+    i = start
+    while i < len(buf):
+        b = buf[i]
+        value |= (b & 0x7F) << shift
+        i += 1
+        if (b & 0x80) == 0:
+            return value, i - start
+        shift += 7
+    return None, 0
+
+
+class EncoLinkReassembler:
+    """Stateful link-layer reader for enco-link RFCOMM (channel 15).
+
+    Feed it whatever bytes arrive from each socket read; it buffers across
+    reads, so a packet split over several reads, several packets in one read,
+    and a multi-fragment (FSN) packet are all handled. It emits only COMPLETE
+    [EncoLinkPacket]s and keeps any partial tail for the next feed.
+
+    Link framing (verified):
+      [0]            = 0xAA sync
+      [1..]          = LEB128 length = count of bytes AFTER the length field
+      [+0]           = control byte; low 2 bits (&3) = FSN fragmentation
+                       (0 = single/complete, 1/2 = first/middle, 3 = last)
+      [+1]           = reserved (0)
+      [+2]           = fragment index, PRESENT ONLY when (ctrl & 3) != 0
+      [..]           = packet chunk (reassembled across fragments)
+    There is no checksum anywhere; RFCOMM provides reliability.
+    """
+
+    _SYNC = 0xAA
+
+    def __init__(self) -> None:
+        self._buf = bytearray()
+        self._frag = bytearray()     # accumulated fragment chunks
+        self._frag_count = 0
+
+    def feed(self, data: bytes) -> list[EncoLinkPacket]:
+        """Add received bytes; return every packet now complete."""
+        self._buf.extend(data)
+        out: list[EncoLinkPacket] = []
+        while self._step(out) is not _NEED_MORE:
+            pass
+        return out
+
+    def _step(self, out: list[EncoLinkPacket]):
+        buf = self._buf
+        if not buf:
+            return _NEED_MORE
+
+        # Resync: drop leading bytes until a 0xAA sync, recording the loss once.
+        if buf[0] != self._SYNC:
+            drop = 0
+            while drop < len(buf) and buf[drop] != self._SYNC:
+                drop += 1
+            lost = bytes(buf[:drop])
+            del buf[:drop]
+            out.append(EncoLinkPacket(
+                cmd=-1, seq=-1, plen=0, payload=lost,
+                is_response=False, request_cmd=-1, group=-1,
+                valid=False, note=f"resync: dropped {drop} non-sync byte(s)",
+            ))
+            return None if buf else _NEED_MORE
+
+        # Need the full LEB128 length before we know the frame size.
+        length, len_bytes = _read_leb128(buf, 1)
+        if length is None:                 # varint not fully arrived yet
+            return _NEED_MORE
+        frame_size = 1 + len_bytes + length
+        if len(buf) < frame_size:          # whole frame not arrived yet
+            return _NEED_MORE
+
+        frame = bytes(buf[:frame_size])
+        del buf[:frame_size]
+
+        hdr = 1 + len_bytes                # index of the control byte
+        if length < 2:
+            out.append(EncoLinkPacket(
+                cmd=-1, seq=-1, plen=0, payload=frame,
+                is_response=False, request_cmd=-1, group=-1,
+                valid=False, note="link frame too short for control+reserved",
+            ))
+            return None
+        ctrl = frame[hdr]
+        fsn = ctrl & 0x03
+        chunk_start = hdr + 2 + (1 if fsn != 0 else 0)
+        chunk = frame[chunk_start:]
+
+        if fsn == 0:                       # single, complete packet
+            out.append(self._packet(chunk, fragments=1))
+        else:
+            self._frag.extend(chunk)
+            self._frag_count += 1
+            if fsn == 3:                   # last fragment -> reassembled
+                full = bytes(self._frag)
+                n = self._frag_count
+                self._frag = bytearray()
+                self._frag_count = 0
+                out.append(self._packet(full, fragments=n))
+            # fsn 1/2: keep accumulating, emit nothing yet
+        return None
+
+    def _packet(self, chunk: bytes, fragments: int) -> EncoLinkPacket:
+        if len(chunk) < 5:
+            return EncoLinkPacket(
+                cmd=-1, seq=-1, plen=0, payload=chunk,
+                is_response=False, request_cmd=-1, group=-1,
+                fragments=fragments, valid=False,
+                note="packet shorter than 5-byte header",
+            )
+        cmd = chunk[0] | (chunk[1] << 8)
+        seq = chunk[2]
+        plen = chunk[3] | (chunk[4] << 8)
+        payload = chunk[5:5 + plen]
+        note = ""
+        if len(payload) != plen:
+            note = f"payload truncated: declared {plen}, got {len(payload)}"
+        return EncoLinkPacket(
+            cmd=cmd, seq=seq, plen=plen, payload=payload,
+            is_response=bool(cmd & 0x8000),
+            request_cmd=cmd & 0x7FFF,
+            group=cmd & 0x7F00,
+            fragments=fragments,
+            valid=(note == ""),
+            note=note,
+        )
+
+
+def parse_enco_link(buf: bytes) -> list[EncoLinkPacket]:
+    """Convenience one-shot parse of a complete buffer (no cross-read state)."""
+    return EncoLinkReassembler().feed(buf)
+
+
 class EncoderRefused(Exception):
     """Raised when asked to emit a frame not marked `verified` in the registry."""
 

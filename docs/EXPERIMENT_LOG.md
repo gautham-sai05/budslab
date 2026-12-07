@@ -251,3 +251,54 @@ anyone can re-run it. No entry may assert a result the stored data does not show
 - **Raw data:** `captures/raw/anc_map_2026-12-08.log`, `captures/raw/probe_readonly_2026-12-08.log`.
 - **Note:** device state was changed (noise mode) and restored to ANC (0x02) after mapping; fully
   reversible, and changeable from the stock app at any time.
+
+---
+
+## EXP-0010 — Enco-link parser corrected to the two-layer model; fragment reassembly added
+- **Date:** 2026-12-08
+- **Operator:** automated (Agent 1, host-side only — NO device interaction)
+- **Context:** the promoted/tested codec (`protocol/codec.py` `decode_ch15`, Android
+  `FrameParser.decodeEncoLink`, and the `connected_hosts` registry entry) still modelled the
+  enco-link frame as a FIXED header `AA <len> 00 00 04 02 <seq>`. That was the pre-EXP-0006
+  reading: it hard-codes the bytes `04 02` as a static header when they are in fact the packet
+  **command 0x0204** (little-endian), and treats the packet sequence byte as a frame-level field.
+  The only code implementing the verified two-layer model was `tools/enco_probe.py`, whose private
+  `parse()` assumed a 1-byte LEB128 length and did not buffer across socket reads — so a 2-byte
+  length or a response split over multiple `recv()`s (or an FSN-fragmented response) would be
+  mis-parsed or silently truncated. This is the real, in-repo instance of the "oversized /
+  mis-reassembled response" class of bug.
+- **Method (host-side, offline):**
+  - Added `EncoLinkReassembler` + `EncoLinkPacket` to `protocol/codec.py`: a stateful link reader
+    that (a) decodes multi-byte unsigned LEB128 lengths, (b) buffers across reads and emits only
+    complete packets, (c) reassembles FSN fragments (control `&3`: 0 single, 1/2 first/middle,
+    3 last; fragment-index byte present only when fragmented), (d) resyncs on leading garbage
+    without silently dropping the real frame, and (e) flags short/truncated packets instead of
+    fabricating fields. No checksum is expected or added (verified: none exists).
+  - Mirrored it in Kotlin: `EncoLinkReassembler` + `EncoLinkPacket` in the
+    `bluetooth-protocol` module.
+  - Pointed `tools/enco_probe.py` at the authoritative `EncoLinkReassembler` (one persistent
+    instance across recvs), removing its buggy local `parse()`.
+  - Corrected the `registry.yaml` channel-15 model: new `enco_link_framing` entry documenting the
+    link + packet layers; `connected_hosts` re-scoped to "command 0x0204 carried over that framing".
+  - Added regression tests pinning: the verified ch15 capture re-read as cmd 0x0204; the response
+    bit (0x8100←0x0100); two packets in one buffer; a packet split across two reads; a 2-byte
+    LEB128 length; two-fragment FSN reassembly; resync past garbage; and short-packet rejection.
+    (Python `tests/test_protocol.py`, Kotlin `FrameParserTest`.)
+- **Before/after:**
+  - BEFORE: `decode_ch15` reports a fixed `header=[00 00 04 02]` and `seq=frame[6]`; any frame with
+    a different command, a 2-byte length, or arriving in fragments is mis-modelled; `enco_probe`'s
+    reader truncates on a multi-recv or multi-byte-length response.
+  - AFTER: the exact same captured bytes decode to `cmd=0x0204, seq=1, plen=47`; split, multi-frame,
+    multi-byte-length and fragmented inputs all reconstruct to the correct packet, verified by the
+    reconstructed payload length matching the declared `plen`.
+- **Observations:** Python suite **21/21 pass** (was 13; +8 new reassembly/boundary tests), SDP
+  suite 6/6. Kotlin tests written and mirror the Python cases.
+- **Confidence:** VERIFIED (host-side parser correctness, against the stored ch15 capture and
+  synthetic boundary vectors). The FSN fragment-index position is CONFIRMED-IN-CODE
+  (research/apk_analysis/01_FRAMING.md §1.1), not yet observed on a live multi-fragment capture —
+  a real fragmented response is the next capture that would promote it to VERIFIED-on-wire.
+- **Limitations:** the Kotlin module could not be compiled/tested here (no JVM/Gradle in this
+  environment); the Kotlin change is reviewed by hand and mirrors the verified Python. No device
+  interaction occurred — this is a pure host-side parser fix.
+- **Raw data:** code + tests in this commit; existing capture `enco_link_idle_2026-12-07.bin` is the
+  ground-truth vector.

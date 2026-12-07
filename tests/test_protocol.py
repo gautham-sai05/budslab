@@ -13,11 +13,13 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "protocol"))
 
 from codec import (  # noqa: E402
     EncoderRefused,
+    EncoLinkReassembler,
     FRAMES_BY_NAME,
     REGISTRY,
     decode_ch15,
     decode_ch17_stream,
     encode_frame,
+    parse_enco_link,
 )
 
 # Exact captured bytes (captures/raw/, 2026-12-07). Byte-for-byte identical to
@@ -131,6 +133,119 @@ def test_registry_transport_and_todo_stubs_present():
     for stub in ("anc_mode", "eq", "gesture", "fw_version"):
         assert FRAMES_BY_NAME[stub]["confidence"] == "unknown"
         assert FRAMES_BY_NAME[stub].get("capture_ref") is None
+
+
+# ---------------------------------------------------------------------------
+# Enco-link two-layer parser (link framing + packet layer + reassembly).
+# These pin the CORRECTED model: the old codec hard-coded 04 02 as a static
+# header; it is really command 0x0204 (LE) in the packet layer.
+# ---------------------------------------------------------------------------
+def test_enco_link_parses_the_verified_ch15_capture():
+    # Same bytes as CH15, re-read under the two-layer model.
+    pkts = parse_enco_link(CH15)
+    assert len(pkts) == 1
+    p = pkts[0]
+    assert p.valid
+    assert p.cmd == 0x0204          # NOT a static header; it's the command
+    assert p.seq == 0x01
+    assert p.plen == 0x2F           # 47
+    assert len(p.payload) == 47
+    assert p.is_response is False
+    assert p.group == 0x0200
+    assert p.payload[0] == 0x06     # multi-connect sub-opcode
+    assert p.payload[1] == 0x02     # device count
+
+
+def test_enco_link_response_bit_is_decoded():
+    # A 0x8100 identity response: AA 07 00 00 00 81 03 00 00 (empty payload).
+    frame = bytes.fromhex("aa 07 00 00 00 81 03 00 00".replace(" ", ""))
+    p = parse_enco_link(frame)[0]
+    assert p.cmd == 0x8100
+    assert p.is_response is True
+    assert p.request_cmd == 0x0100
+    assert p.seq == 0x03
+    assert p.plen == 0 and p.payload == b""
+
+
+def test_enco_link_two_packets_in_one_buffer():
+    a = bytes.fromhex("aa0700000001010000")   # cmd 0x0100 seq1 empty
+    b = bytes.fromhex("aa0700000002020000")   # cmd 0x0200 seq2 empty
+    pkts = parse_enco_link(a + b)
+    assert [p.cmd for p in pkts] == [0x0100, 0x0200]
+    assert [p.seq for p in pkts] == [1, 2]
+
+
+def test_enco_link_reassembles_across_reads_split_mid_frame():
+    frame = bytes.fromhex("aa0700000001010000")
+    r = EncoLinkReassembler()
+    assert r.feed(frame[:4]) == []          # header split: nothing complete yet
+    out = r.feed(frame[4:])                 # rest arrives
+    assert len(out) == 1 and out[0].cmd == 0x0100
+
+
+def test_enco_link_multibyte_leb128_length():
+    # A packet whose length needs a 2-byte LEB128 (>127 following bytes).
+    # payload of 200 bytes -> packet 205 -> link body 207 -> LEB128 = cf 01.
+    payload = bytes(range(256))[:200]
+    packet = bytes([0x0c, 0x01, 0x05, len(payload) & 0xFF, len(payload) >> 8]) + payload
+    body = bytes([0x00, 0x00]) + packet     # ctrl=0, reserved=0
+    assert len(body) == 207
+    frame = b"\xaa" + bytes([(207 & 0x7F) | 0x80, 207 >> 7]) + body
+    p = parse_enco_link(frame)[0]
+    assert p.cmd == 0x010C
+    assert p.plen == 200
+    assert p.payload == payload
+    assert p.fragments == 1
+
+
+def test_enco_link_fsn_fragment_reassembly():
+    # Split a 10-byte packet across two FSN fragments (first=1, last=3), each
+    # carrying a fragment-index byte after the reserved byte.
+    packet = bytes.fromhex("0c01050500") + bytes.fromhex("0102030405")  # 10 bytes
+    half1, half2 = packet[:6], packet[6:]
+    # first fragment: ctrl=0x01, reserved=0x00, fragidx=0x00, chunk=half1
+    body1 = bytes([0x01, 0x00, 0x00]) + half1
+    f1 = b"\xaa" + bytes([len(body1)]) + body1
+    # last fragment: ctrl=0x03, reserved=0x00, fragidx=0x01, chunk=half2
+    body2 = bytes([0x03, 0x00, 0x01]) + half2
+    f2 = b"\xaa" + bytes([len(body2)]) + body2
+    r = EncoLinkReassembler()
+    assert r.feed(f1) == []                 # first fragment: nothing yet
+    out = r.feed(f2)                        # last fragment completes it
+    assert len(out) == 1
+    p = out[0]
+    assert p.fragments == 2
+    assert p.cmd == 0x010C
+    assert p.plen == 5
+    assert p.payload == bytes.fromhex("0102030405")
+
+
+def test_enco_link_truncated_tail_waits_not_drops():
+    # A complete packet followed by the start of another: only the first emits,
+    # the partial tail is retained (no silent drop, no over-read).
+    whole = bytes.fromhex("aa0700000001010000")   # cmd 0x0100 seq1 empty
+    second = bytes.fromhex("aa0700000202020000")   # cmd 0x0202 seq2 empty
+    r = EncoLinkReassembler()
+    out = r.feed(whole + second[:3])        # second frame only 3 bytes in
+    assert len(out) == 1 and out[0].cmd == 0x0100
+    out2 = r.feed(second[3:])               # finish 2nd frame
+    assert len(out2) == 1 and out2[0].cmd == 0x0202
+
+
+def test_enco_link_resyncs_on_leading_garbage():
+    frame = bytes.fromhex("aa0700000001010000")
+    pkts = parse_enco_link(b"\xde\xad" + frame)
+    assert pkts[0].valid is False and "resync" in pkts[0].note
+    assert pkts[1].cmd == 0x0100
+
+
+def test_enco_link_rejects_short_packet_without_fabricating():
+    # A link frame whose packet chunk is < 5 bytes must be flagged, not decoded.
+    body = bytes([0x00, 0x00]) + bytes([0x01, 0x02])   # 2-byte chunk
+    frame = b"\xaa" + bytes([len(body)]) + body
+    p = parse_enco_link(frame)[0]
+    assert p.valid is False
+    assert "header" in p.note
 
 
 if __name__ == "__main__":

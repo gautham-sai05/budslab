@@ -113,3 +113,147 @@ object FrameParser {
         return runs
     }
 }
+
+/**
+ * Stateful link-layer reader for enco-link RFCOMM (channel 15).
+ *
+ * Feed it whatever bytes arrive from each socket read with [feed]; it buffers
+ * across reads, so a packet split over several reads, several packets in one
+ * read, and a multi-fragment (FSN) packet are all handled. It emits only
+ * COMPLETE [EncoLinkPacket]s and keeps any partial tail for the next feed.
+ *
+ * Link framing (verified):
+ * ```
+ * [0]        0xAA sync
+ * [1..]      LEB128 length = count of bytes AFTER the length field
+ * [+0]       control byte; low 2 bits (and 3) = FSN fragmentation
+ *            (0 = single/complete, 1/2 = first/middle, 3 = last)
+ * [+1]       reserved (0)
+ * [+2]       fragment index, PRESENT ONLY when (ctrl and 3) != 0
+ * [..]       packet chunk (reassembled across fragments)
+ * ```
+ * There is no checksum anywhere; RFCOMM provides reliability.
+ */
+class EncoLinkReassembler {
+
+    private val buf = ArrayDeque<Byte>()
+    private val frag = mutableListOf<Byte>()
+    private var fragCount = 0
+
+    /** Add received bytes; return every packet now complete. */
+    fun feed(data: ByteArray): List<EncoLinkPacket> {
+        for (b in data) buf.addLast(b)
+        val out = mutableListOf<EncoLinkPacket>()
+        while (step(out)) { /* keep draining until NEED_MORE */ }
+        return out
+    }
+
+    /** @return true if more may be parsed now, false when waiting for bytes. */
+    private fun step(out: MutableList<EncoLinkPacket>): Boolean {
+        if (buf.isEmpty()) return false
+
+        // Resync: drop leading bytes until a 0xAA sync, recording the loss once.
+        if ((buf.first().toInt() and 0xFF) != SYNC) {
+            val lost = mutableListOf<Byte>()
+            while (buf.isNotEmpty() && (buf.first().toInt() and 0xFF) != SYNC) {
+                lost += buf.removeFirst()
+            }
+            out += invalid(lost.toByteArray(), "resync: dropped ${lost.size} non-sync byte(s)")
+            return buf.isNotEmpty()
+        }
+
+        val snapshot = buf.toByteArray()
+        val (length, lenBytes) = readLeb128(snapshot, 1)
+        if (length < 0) return false                 // varint not fully arrived
+        val frameSize = 1 + lenBytes + length
+        if (snapshot.size < frameSize) return false  // whole frame not arrived
+
+        val frame = snapshot.copyOfRange(0, frameSize)
+        repeat(frameSize) { buf.removeFirst() }
+
+        val hdr = 1 + lenBytes
+        if (length < 2) {
+            out += invalid(frame, "link frame too short for control+reserved")
+            return true
+        }
+        val ctrl = frame[hdr].toInt() and 0xFF
+        val fsn = ctrl and 0x03
+        val chunkStart = hdr + 2 + if (fsn != 0) 1 else 0
+        val chunk = frame.copyOfRange(chunkStart.coerceAtMost(frame.size), frame.size)
+
+        when (fsn) {
+            0 -> out += packet(chunk, fragments = 1)
+            3 -> {
+                frag += chunk.toList()
+                fragCount++
+                out += packet(frag.toByteArray(), fragments = fragCount)
+                frag.clear(); fragCount = 0
+            }
+            else -> {                                 // 1/2: keep accumulating
+                frag += chunk.toList()
+                fragCount++
+            }
+        }
+        return true
+    }
+
+    private fun packet(chunk: ByteArray, fragments: Int): EncoLinkPacket {
+        if (chunk.size < 5) {
+            return EncoLinkPacket(
+                cmd = -1, seq = -1, plen = 0, payload = chunk,
+                isResponse = false, requestCmd = -1, group = -1,
+                fragments = fragments, valid = false,
+                note = "packet shorter than 5-byte header",
+            )
+        }
+        val cmd = (chunk[0].toInt() and 0xFF) or ((chunk[1].toInt() and 0xFF) shl 8)
+        val seq = chunk[2].toInt() and 0xFF
+        val plen = (chunk[3].toInt() and 0xFF) or ((chunk[4].toInt() and 0xFF) shl 8)
+        val end = (5 + plen).coerceAtMost(chunk.size)
+        val payload = chunk.copyOfRange(5, end)
+        val note = if (payload.size != plen) {
+            "payload truncated: declared $plen, got ${payload.size}"
+        } else ""
+        return EncoLinkPacket(
+            cmd = cmd, seq = seq, plen = plen, payload = payload,
+            isResponse = (cmd and 0x8000) != 0,
+            requestCmd = cmd and 0x7FFF,
+            group = cmd and 0x7F00,
+            fragments = fragments,
+            valid = note.isEmpty(),
+            note = note,
+        )
+    }
+
+    private fun invalid(payload: ByteArray, note: String) = EncoLinkPacket(
+        cmd = -1, seq = -1, plen = 0, payload = payload,
+        isResponse = false, requestCmd = -1, group = -1,
+        valid = false, note = note,
+    )
+
+    companion object {
+        private const val SYNC = 0xAA
+
+        /**
+         * Decode an unsigned LEB128 starting at [start].
+         * @return (value, byteCount), or (-1, 0) if the varint is not yet
+         *   complete in [src] (continuation bit set on the last available byte).
+         */
+        internal fun readLeb128(src: ByteArray, start: Int): Pair<Int, Int> {
+            var value = 0
+            var shift = 0
+            var i = start
+            while (i < src.size) {
+                val b = src[i].toInt() and 0xFF
+                value = value or ((b and 0x7F) shl shift)
+                i++
+                if ((b and 0x80) == 0) return value to (i - start)
+                shift += 7
+            }
+            return -1 to 0
+        }
+
+        /** One-shot parse of a complete buffer (no cross-read state). */
+        fun parse(buf: ByteArray): List<EncoLinkPacket> = EncoLinkReassembler().feed(buf)
+    }
+}

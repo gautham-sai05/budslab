@@ -59,57 +59,72 @@ channels:
 # -----------------------------------------------------------------------------
 frames:
 
-  # --- Channel 15 "enco link" ------------------------------------------------
+  # --- Channel 15 "enco link": TWO-LAYER FRAMING -----------------------------
+  # CORRECTED 2026-12-08 (EXP-0006/0008). The enco-link frame is two layers, not
+  # a fixed `AA <len> 00 00 04 02 <seq>` header: the bytes `04 02` are the PACKET
+  # command 0x0204 (little-endian), not a static header, and the byte after them
+  # is the packet SEQUENCE, not a frame-level field. codec.py's EncoLinkReassembler
+  # is the authoritative parser; it handles multi-byte LEB128 length and FSN
+  # fragment reassembly. The entry below documents the generic framing; the
+  # specific 0x0204 payload (multi-connect) is one command carried over it.
   - channel: 15
-    name: connected_hosts
-    direction: device->host            # host->device framing UNKNOWN
+    name: enco_link_framing
+    direction: both                    # same framing each way; cmd bit15 = response
     confidence: verified
     capture_ref: captures/raw/enco_link_idle_2026-12-07.bin
-    framing:
-      # aa <len> 00 00 04 02 <seq> <body...>
-      sync:
-        offset: 0
-        length: 1
-        value: 0xAA
-        confidence: verified
+    link_layer:
+      sync:     {offset: 0, length: 1, value: 0xAA, confidence: verified}
       len:
         offset: 1
-        length: 1
-        note: "count of bytes AFTER the aa/len pair; len == len(frame) - 2"
+        type: leb128
+        note: "unsigned LEB128 varint = count of bytes AFTER the length field. 1 byte when <=127, else 2+. codec.py decodes multi-byte."
         confidence: verified
-      header:
-        offset: 2
-        length: 4
-        value: [0x00, 0x00, 0x04, 0x02]
+      control:
+        note: "first byte after length; low 2 bits (&3) = FSN fragmentation: 0 single/complete, 1/2 first/middle, 3 last."
         confidence: verified
-      seq:
-        offset: 6
-        length: 1
-        note: "sequence counter; observed 0x01 -> 0x02 across two pushes"
+      reserved: {note: "second byte after length; 0 on TX", confidence: verified}
+      fragment_index:
+        note: "present ONLY when (control & 3) != 0; one byte before the packet chunk."
+        confidence: confirmed_in_code
+    packet_layer:
+      # cmd u16 LE | seq u8 | plen u16 LE | payload[plen]
+      cmd:  {length: 2, endian: little, note: "bit15 (0x8000)=response; bits8..14 (&0x7F00)=group: 0x0100 GET, 0x0200 notify, 0x0300 OTA, 0x0400 SET", confidence: verified}
+      seq:  {length: 1, note: "per-address counter, ++ per TX, wraps 0..255; response echoes request seq", confidence: verified}
+      plen: {length: 2, endian: little, confidence: verified}
+      payload: {note: "command-specific", confidence: verified}
+    checksum:
+      present: false
+      note: "no CRC/checksum anywhere; integrity delegated to RFCOMM reliability."
+      confidence: verified
+
+  # One command carried over the framing above: the multipoint-status push.
+  - channel: 15
+    name: connected_hosts
+    direction: device->host
+    cmd: 0x0204
+    confidence: verified
+    capture_ref: captures/raw/enco_link_idle_2026-12-07.bin
+    note: "cmd 0x0204 (group 0x0200 notify) sub-opcode 0x06. Payload begins at the packet payload (after the 5-byte packet header)."
+    payload_fields:
+      - name: sub_opcode
+        offset: 0
+        type: u8
+        value: 0x06
         confidence: verified
-      body:
-        offset: 7
-        note: "host records; see fields. Exact inter-record tag/length bytes NOT fully reverse-engineered."
-        confidence: experimental
-    fields:
-      - name: seq
-        offset: 6
+        note: "0x06 = multi-connect status event."
+      - name: device_count
+        offset: 1
         type: u8
         confidence: verified
+        note: "number of host records that follow. Captured: 0x02."
       - name: host_name
         type: len8_ascii
         confidence: verified
-        note: "1-byte length prefix then ASCII. Two present: the other host's name and a second device name (multipoint). Captured: 'gautham-loq', 'OnePlus Nord 5'."
+        note: "per-record 1-byte-length-prefixed ASCII. Captured: 'gautham-loq', 'OnePlus Nord 5'."
       - name: host_mac
         type: mac_le6
         confidence: experimental
-        note: "6-byte BT MAC, little-endian. First at frame offset 11 (fixed slot before any variable-length field); the second follows the first host name. Byte offset of the second is content-dependent, hence experimental. Captured: C0:35:32:4E:C7:84 and 7C:F0:E5:EC:AB:B6."
-    body_len_hint:
-      offset: 7
-      length: 2
-      endian: little
-      confidence: experimental
-      note: "body[0:2] LE = 47 == bytes remaining after it in this capture. Single-capture inference, not asserted."
+        note: "6-byte BT MAC, little-endian, per record. Captured: C0:35:32:4E:C7:84 and 7C:F0:E5:EC:AB:B6. Exact per-record field offsets still being confirmed; see research/apk_analysis/01_FRAMING.md section 4.1."
 
   # --- Channel 17 "RFCOMM COM" -----------------------------------------------
   # Every ch17 frame: 03 <op> 00 <len> <payload[len]>, frames concatenated.

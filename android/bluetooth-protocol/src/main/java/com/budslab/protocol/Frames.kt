@@ -90,3 +90,30 @@ data class EncoLinkFrame(
      */
     val asciiCandidates: List<String>,
 )
+
+/**
+ * One reassembled enco-link packet (the layer ABOVE link framing).
+ *
+ * Verified structure (EXP-0006/0008): `<cmd u16 LE> <seq u8> <plen u16 LE>
+ * <payload[plen]>`. The command's bit15 (0x8000) marks a response and bits
+ * 8..14 the module group. The link layer (0xAA sync, LEB128 length, FSN
+ * fragmentation) has already been stripped and, if fragmented, reassembled.
+ *
+ * This replaces the earlier model that mistook the command bytes `04 02` for a
+ * fixed header; that value is really command 0x0204 in little-endian.
+ */
+data class EncoLinkPacket(
+    val cmd: Int,
+    val seq: Int,
+    val plen: Int,
+    val payload: ByteArray,
+    val isResponse: Boolean,
+    /** [cmd] with the response bit cleared — matches a response to its request. */
+    val requestCmd: Int,
+    /** `cmd and 0x7F00`: 0x0100 GET, 0x0200 notify, 0x0300 OTA, 0x0400 SET. */
+    val group: Int,
+    /** How many link frames were reassembled into this packet. */
+    val fragments: Int = 1,
+    val valid: Boolean = true,
+    val note: String = "",
+)

@@ -17,7 +17,9 @@ Usage:
 from __future__ import annotations
 import argparse, os, select, socket, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "protocol"))
 from sdp_browse import bt_connect
+from codec import EncoLinkReassembler  # authoritative link parser (LEB128 + reassembly)
 
 def leb128(n: int) -> bytes:
     out = bytearray()
@@ -33,27 +35,13 @@ def build(cmd: int, seq: int, payload: bytes = b"") -> bytes:
     body = bytes([0x00, 0x00]) + packet          # control=0, reserved=0, then packet
     return b"\xAA" + leb128(len(body)) + body
 
-def parse(buf: bytes):
-    out = []
-    i = 0
-    while i < len(buf) and buf[i] == 0xAA:
-        # length is LEB128; assume 1 byte (<128) which is almost always true here
-        ln = buf[i+1]
-        body = buf[i+2:i+2+ln]
-        if len(body) < 2+5:
-            out.append(("short", buf[i:i+2+ln].hex(" "))); break
-        packet = body[2:]
-        cmd = packet[0] | (packet[1] << 8)
-        seq = packet[2]
-        plen = packet[3] | (packet[4] << 8)
-        pl = packet[5:5+plen]
-        out.append({"cmd": f"0x{cmd:04x}", "is_response": bool(cmd & 0x8000),
-                    "req": f"0x{cmd & 0x7fff:04x}", "seq": seq, "plen": plen,
-                    "payload": pl.hex(" ")})
-        i += 2 + ln
-    if i < len(buf):
-        out.append(("trailing", buf[i:].hex(" ")))
-    return out
+def fmt(pkt) -> dict:
+    """Render an EncoLinkPacket from the authoritative reassembler for logging."""
+    if not pkt.valid:
+        return {"invalid": pkt.note, "bytes": pkt.payload.hex(" ")}
+    return {"cmd": f"0x{pkt.cmd:04x}", "is_response": pkt.is_response,
+            "req": f"0x{pkt.request_cmd:04x}", "seq": pkt.seq, "plen": pkt.plen,
+            "fragments": pkt.fragments, "payload": pkt.payload.hex(" ")}
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -88,6 +76,7 @@ def main() -> int:
     log = open(a.out, "a") if a.out else None
     seq = 1
     s.setblocking(False)
+    reasm = EncoLinkReassembler()   # persists across recvs so splits reassemble
     def drain(tag):
         t_end = time.monotonic() + a.listen
         got = bytearray()
@@ -98,8 +87,8 @@ def main() -> int:
             except BlockingIOError: continue
             if not d: print("  [peer closed]"); break
             got += d
-            for fr in parse(bytes(d)):
-                line = f"  [{tag}] RX {fr}"
+            for pkt in reasm.feed(bytes(d)):
+                line = f"  [{tag}] RX {fmt(pkt)}"
                 print(line)
                 if log: log.write(line+"\n")
         return bytes(got)

@@ -68,22 +68,34 @@ Notes that are themselves evidence:
   codec support (incl. LHDC) is negotiated in AVDTP capabilities, not SDP, so SDP says
   nothing about LHDC either way.
 
-## 2. Channel 15 "enco link" framing — `VERIFIED` (framing); `EXPERIMENTAL` (semantics)
+## 2. Channel 15 "enco link" framing — `VERIFIED` (two-layer framing)
 
-Observed as an unprompted push from the buds. One 56-byte frame captured.
+> **Corrected 2026-12-08 (EXP-0010).** An earlier draft of this section read the frame as a
+> fixed header `AA <len> 00 00 04 02 <seq>`. That was wrong: `04 02` is not a header — it is the
+> packet **command 0x0204** in little-endian, and the byte after it is the packet sequence. The
+> frame is two layers (link + packet), confirmed against both the live capture and the Melody SDK
+> (research/apk_analysis/01_FRAMING.md) and round-tripped on the device (EXP-0008).
 
-Framing:
+Two layers:
 
 ```
-AA <len> 00 00 04 02 <seq> <body...>
+LINK:   AA <len:LEB128> <ctrl> <rsvd=0> [<fragIdx> if ctrl&3 != 0] <packet-chunk>
+PACKET: <cmd:u16 LE> <seq:u8> <plen:u16 LE> <payload[plen]>
 ```
 
 - `0xAA` = sync byte.
-- `<len>` = count of bytes **after** the `aa/len` pair. `VERIFIED` consistent:
-  observed `0x36` (54) for a 56-byte frame (56 − 2 = 54).
-- byte index 6 = a **sequence counter**; observed incrementing `0x01 → 0x02` across two
-  consecutive pushes.
-- bytes 2–5 (`00 00 04 02`) = a fixed header/type field (meaning not resolved).
+- `<len>` = unsigned **LEB128 varint** = count of bytes **after** the length field. 1 byte when
+  ≤127, 2+ bytes otherwise. `VERIFIED`: observed `0x36` (54) for a 56-byte frame (56 − 2 = 54).
+- `<ctrl>` low 2 bits (`&3`) = **FSN fragmentation**: 0 single/complete, 1/2 first/middle, 3 last.
+  When non-zero, one `<fragIdx>` byte precedes the packet chunk and chunks are reassembled.
+- `<cmd>` little-endian u16; **bit15 (0x8000) = response** flag; bits 8..14 (`&0x7F00`) = module
+  group (0x0100 GET, 0x0200 notify, 0x0300 OTA, 0x0400 SET). `<seq>` increments per TX, wraps 0..255;
+  a response echoes its request's sequence.
+- **No checksum** anywhere — integrity delegated to RFCOMM reliability.
+
+The authoritative parser is `EncoLinkReassembler` (Python `protocol/codec.py`, Kotlin
+`bluetooth-protocol` module): it decodes multi-byte LEB128, buffers across socket reads, and
+reassembles FSN fragments.
 
 Annotated hex of the actual captured frame (from
 [`captures/raw/enco_link_idle_2026-12-07.bin`](../captures/raw) — raw is gitignored for
@@ -91,18 +103,21 @@ privacy; the host identifiers below are already inventoried in
 [`DEVICE_INVENTORY.md`](DEVICE_INVENTORY.md)):
 
 ```
-aa                              sync
-36                              len = 54 (bytes after this pair); 2+54 = 56 = frame size ✓
-00 00 04 02                     fixed header/type (unresolved)
-01                              seq counter (index 6)
-2f 00 06 02                     body sub-structure (unresolved)
-84 c7 4e 32 35 c0               BT MAC, little-endian -> C0:35:32:4E:C7:84  (= workstation controller)
-0e 02 01                        sub-structure (unresolved); 0x0b below looks like a name length
-0b                              length = 11
+aa                              LINK sync
+36                              LINK len = 54 (LEB128, 1 byte); 2+54 = 56 = frame size ✓
+00                              LINK ctrl (ctrl&3 = 0 -> single, unfragmented)
+00                              LINK reserved
+04 02                           PACKET cmd = 0x0204 (LE); group 0x0200 (notify), not a response
+01                              PACKET seq = 1 (observed incrementing 0x01 -> 0x02)
+2f 00                           PACKET plen = 47 (LE)
+06 02                           PAYLOAD: sub-opcode 0x06 (multi-connect), device count 0x02
+84 c7 4e 32 35 c0               host record 1: BT MAC, little-endian -> C0:35:32:4E:C7:84 (workstation)
+0e 02 01                        record 1 lenHint/type/status
+0b                              name length = 11
 67 61 75 74 68 61 6d 2d 6c 6f 71   ascii "gautham-loq"  (workstation BT alias, 11 chars ✓)
-b6 ab ec e5 f0 7c               BT MAC, little-endian -> 7C:F0:E5:EC:AB:B6  (= OnePlus Nord 5 phone)
-11 00 00                        sub-structure (unresolved)
-0e                              length = 14
+b6 ab ec e5 f0 7c               host record 2: BT MAC, little-endian -> 7C:F0:E5:EC:AB:B6 (phone)
+11 00 00                        record 2 lenHint/type/status
+0e                              name length = 14
 4f 6e 65 50 6c 75 73 20 4e 6f 72 64 20 35   ascii "OnePlus Nord 5"  (phone name, 14 chars ✓)
 ```
 
@@ -157,13 +172,15 @@ request/poll direction is UNKNOWN.
 | Channel/Opcode | Direction | Payload hex | Operation | Response | Confidence | Capture ref |
 |---|---|---|---|---|---|---|
 | SDP (all) | Host→Dev query | — | Service enumeration | service records | `VERIFIED` | `buds4_vendor_sdp_2026-12-07.json`, `buds4_rfcomm_2026-12-07.json` |
-| ch15 `enco link` frame | Buds→Host push | `aa 36 00 00 04 02 01 …` | Report connected-host / multipoint descriptors | n/a (push) | `VERIFIED` framing / `EXPERIMENTAL` decode | `enco_link_idle_2026-12-07.bin` |
+| ch15 cmd `0x0204` | Buds→Host push | `aa 36 00 00` + `04 02 01 2f 00 …` | Report connected-host / multipoint descriptors (notify group 0x0200) | n/a (push) | `VERIFIED` framing / `EXPERIMENTAL` payload offsets | `enco_link_idle_2026-12-07.bin` |
 | ch17 op `0x02` | Buds→Host push | `03 02 00 06 88 92 cc ef 90 33` | Report own BT MAC | n/a (push) | `VERIFIED` | `ch17_idle_2026-12-07.bin` |
 | ch17 op `0x03` | Buds→Host push | `03 03 00 03 64 64 3c` | Report battery L/R/case | n/a (push) | `EXPERIMENTAL` | `ch17_idle_2026-12-07.bin` |
 | ch17 op `0x01` | Buds→Host push | `03 01 00 03 75 41 0d` | unknown | n/a | `UNKNOWN` | `ch17_idle_2026-12-07.bin` |
 
-Decoder that parses both framings from captured bytes:
-[`tools/enco_decode.py`](../tools/enco_decode.py).
+Authoritative parser (two-layer enco-link framing: LEB128 length + FSN fragment reassembly):
+`EncoLinkReassembler` in [`protocol/codec.py`](../protocol/codec.py), mirrored in the Android
+`bluetooth-protocol` module. The older [`tools/enco_decode.py`](../tools/enco_decode.py) is a
+first-look field extractor kept for the ch17 telemetry stream only.
 
 ## 5. To-be-captured backlog (nothing below is written until a capture supplies it)
 
@@ -178,9 +195,10 @@ per capture** (toggle one setting, nothing else) so differing bytes are attribut
    from `EXPERIMENTAL` → `VERIFIED`.
 3. **ch17 op `0x01` meaning** (`75 41 0d`). Capture across firmware/state changes to find
    what varies. Candidate: a firmware/version or model tag; do **not** assume.
-4. **ch15 header `00 00 04 02` and the `2f 00 06 02` / `0e 02 01` / `11 00 00`
-   sub-structures.** Capture single-host vs dual-host (disconnect one host) to resolve the
-   per-host TLV grammar and the header's role.
+4. **ch15 cmd 0x0204 per-host record grammar** (`0e 02 01` / `11 00 00` lenHint/type/status
+   fields, and the exact byte offset of the second host MAC). Capture single-host vs dual-host
+   (disconnect one host) to confirm the per-record field layout. The two-layer *framing* is
+   resolved (EXP-0010); only the payload record offsets remain `EXPERIMENTAL`.
 5. **WATCH channel (ch 29).** Connect and observe; it is silent when idle. Supplies its
    purpose — possibly a wearable/companion sidecar (name is literally "WATCH").
 6. **ANC / EQ / gesture opcodes.** Capture the stock app toggling exactly one of: ANC
