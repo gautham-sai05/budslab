@@ -4,6 +4,7 @@ import android.Manifest
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
 import androidx.annotation.RequiresPermission
+import com.budslab.protocol.EncoCommands
 import com.budslab.protocol.EncoLinkReassembler
 import com.budslab.protocol.FrameParser
 import com.budslab.protocol.VendorChannel
@@ -46,6 +47,12 @@ class BudsRepository(
     // (EXP-0010/0011). One reassembler per connection session.
     private var encoReassembler = EncoLinkReassembler()
 
+    // The enco-link (ch15) connection, kept for the verified write path.
+    private var encoConnection: RfcommConnection? = null
+
+    // Per-address enco-link sequence counter (increments per TX, wraps 0..255).
+    private var txSeq = 1
+
     /**
      * Connect to the bonded buds identified by [macAddress] and start reading.
      *
@@ -74,6 +81,7 @@ class BudsRepository(
                 VendorChannel.decodable.forEach { channel ->
                     val connection = RfcommConnection(device, channel)
                     connections += connection
+                    if (channel == VendorChannel.ENCO_LINK) encoConnection = connection
                     connection.connect()
                     readJobs += launch { pump(channel, connection) }
                 }
@@ -133,12 +141,43 @@ class BudsRepository(
         }
     }
 
+    /**
+     * Send the VERIFIED ANC-mode SET (0x0404, EXP-0009) over enco-link. This is
+     * the ONLY write the app performs; the mode bytes are the ones confirmed by
+     * ear on the physical device. Safe and reversible (settable from the stock
+     * app too). No-op unless connected; debounced while a SET is in flight.
+     */
+    @RequiresPermission(Manifest.permission.BLUETOOTH_CONNECT)
+    fun setAncMode(mode: EncoCommands.AncMode) {
+        val connection = encoConnection
+        if (connection == null || holder.state.value.connection != ConnectionStatus.CONNECTED) {
+            holder.setConnection(ConnectionStatus.ERROR, "Not connected; cannot set ANC")
+            return
+        }
+        if (holder.state.value.anc.pending) return // debounce repeats
+        val seq = txSeq.also { txSeq = if (it >= 255) 0 else it + 1 }
+        val frame = EncoCommands.setAncMode(mode, seq)
+        holder.onAncSetSent(mode.value)
+        scope.launch {
+            try {
+                connection.write(frame)
+                // The 0x8404 ACK arrives on the read loop and updates anc.acked.
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                holder.onAncSetFailed()
+                holder.setConnection(ConnectionStatus.ERROR, "ANC SET failed: ${e.message}")
+            }
+        }
+    }
+
     /** Tear down all read loops and sockets, and reset to DISCONNECTED. */
     fun disconnect() {
         readJobs.forEach(Job::cancel)
         readJobs.clear()
         connections.forEach(RfcommConnection::close)
         connections.clear()
+        encoConnection = null
         if (holder.state.value.connection != ConnectionStatus.ERROR) {
             holder.setConnection(ConnectionStatus.DISCONNECTED)
         }

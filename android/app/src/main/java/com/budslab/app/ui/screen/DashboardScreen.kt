@@ -8,14 +8,19 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.item
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.budslab.protocol.EncoCommands
 import com.budslab.state.ConnectionStatus
 import com.budslab.state.DeviceState
 import com.budslab.state.PairedHost
@@ -31,6 +36,7 @@ fun DashboardScreen(
     hasConnectPermission: Boolean,
     onConnectRequested: () -> Unit,
     onDisconnectRequested: () -> Unit,
+    onSetAncMode: (EncoCommands.AncMode) -> Unit,
 ) {
     LazyColumn(
         modifier = Modifier
@@ -48,6 +54,13 @@ fun DashboardScreen(
             )
         }
         item { BatteryCard(state) }
+        item {
+            AncCard(
+                state = state,
+                enabled = state.connection == ConnectionStatus.CONNECTED,
+                onSetAncMode = onSetAncMode,
+            )
+        }
         item { MultipointCard(state.pairedHosts) }
         item { DeviceInfoCard(state) }
 
@@ -65,14 +78,54 @@ fun DashboardScreen(
     }
 }
 
+// ANC is NOT here — it is a VERIFIED control (SET 0x0404, EXP-0009); see AncCard.
 private val UNVERIFIED_FEATURES = listOf(
-    "Active Noise Cancellation",
     "Equalizer",
     "Touch gestures",
     "Audio codec selection",
     "Spatial audio",
     "Firmware version & update",
 )
+
+/**
+ * The one VERIFIED host->device control: ANC mode (SET 0x0404). Honesty: the
+ * device has no reliable live-mode read (0x010C is static), so we show what WE
+ * last sent and whether the device ACKed it — never a fabricated "current mode".
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+private fun AncCard(
+    state: DeviceState,
+    enabled: Boolean,
+    onSetAncMode: (EncoCommands.AncMode) -> Unit,
+) {
+    SectionCard(title = "Noise control (ANC)") {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            EncoCommands.AncMode.entries.forEach { mode ->
+                FilterChip(
+                    selected = state.anc.lastSent == mode.value,
+                    onClick = { onSetAncMode(mode) },
+                    enabled = enabled && !state.anc.pending,
+                    label = { Text(mode.label) },
+                )
+            }
+        }
+        val status = when {
+            state.anc.lastSent == null -> "No mode sent yet"
+            state.anc.pending -> "Sending…"
+            state.anc.acked -> "Last sent acknowledged by device"
+            else -> "Last sent (no ack yet)"
+        }
+        InfoRow("Status", status)
+        Text(
+            text = "Verified control: SET 0x0404 (EXP-0009). The device exposes no " +
+                "reliable live-mode read, so this reflects the last command sent, " +
+                "not a polled device state.",
+            style = MaterialTheme.typography.labelSmall,
+            modifier = Modifier.padding(top = 4.dp),
+        )
+    }
+}
 
 @Composable
 private fun ConnectionCard(

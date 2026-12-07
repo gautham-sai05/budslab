@@ -14,6 +14,7 @@ import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import com.budslab.app.ui.screen.BudsLabApp
 import com.budslab.app.ui.theme.BudsLabTheme
+import com.budslab.protocol.EncoCommands
 
 class MainActivity : ComponentActivity() {
 
@@ -46,6 +47,7 @@ class MainActivity : ComponentActivity() {
                         }
                     },
                     onDisconnectRequested = viewModel::disconnect,
+                    onSetAncMode = ::safeSetAncMode,
                 )
             }
         }
@@ -55,6 +57,18 @@ class MainActivity : ComponentActivity() {
     // reached when the grant is present.
     @androidx.annotation.RequiresPermission(Manifest.permission.BLUETOOTH_CONNECT)
     private fun connectNow() = viewModel.connect()
+
+    @androidx.annotation.RequiresPermission(Manifest.permission.BLUETOOTH_CONNECT)
+    private fun setAncNow(mode: EncoCommands.AncMode) = viewModel.setAncMode(mode)
+
+    // ANC controls are only enabled once connected (which required the grant),
+    // but re-check defensively so the annotated call is only reached when held.
+    private fun safeSetAncMode(mode: EncoCommands.AncMode) {
+        val granted = Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_CONNECT) ==
+            PackageManager.PERMISSION_GRANTED
+        if (granted) setAncNow(mode)
+    }
 
     private fun safeConnect() {
         // On API < 31 the Bluetooth permissions are install-time (legacy

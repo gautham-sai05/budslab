@@ -1,5 +1,6 @@
 package com.budslab.state
 
+import com.budslab.protocol.EncoCommands
 import com.budslab.protocol.EncoLinkFrame
 import com.budslab.protocol.EncoLinkPacket
 import com.budslab.protocol.FrameParser
@@ -82,6 +83,17 @@ class DeviceStateHolder(
             logRaw(VendorChannel.ENCO_LINK, rawHex, note = "invalid enco-link packet: ${packet.note}")
             return
         }
+        if (EncoCommands.isAncAck(packet)) {
+            val ok = EncoCommands.ancAckStatus(packet) == 0x00
+            _state.update { current ->
+                current.copy(anc = current.anc.copy(acked = ok, pending = false))
+                    .appendLog(
+                        VendorChannel.ENCO_LINK, rawHex,
+                        "ANC SET ack 0x8404 status=${EncoCommands.ancAckStatus(packet)}",
+                    )
+            }
+            return
+        }
         val isMultipoint = packet.cmd == 0x0204
         val hosts = if (isMultipoint) {
             FrameParser.extractAsciiRuns(packet.payload).map { PairedHost(name = it) }
@@ -116,6 +128,16 @@ class DeviceStateHolder(
         _state.update { current ->
             current.copy(pairedHosts = hosts).appendLog(VendorChannel.ENCO_LINK, rawHex, note)
         }
+    }
+
+    /** Mark an ANC SET as in-flight for [modeValue] (debounces repeats). */
+    fun onAncSetSent(modeValue: Int) {
+        _state.update { it.copy(anc = it.anc.copy(lastSent = modeValue, acked = false, pending = true)) }
+    }
+
+    /** Clear the in-flight flag if a SET failed to go out (e.g. write error). */
+    fun onAncSetFailed() {
+        _state.update { it.copy(anc = it.anc.copy(pending = false)) }
     }
 
     /** Log a raw inbound chunk that could not be framed, so nothing is hidden. */

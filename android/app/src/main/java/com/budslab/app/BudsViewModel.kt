@@ -8,6 +8,7 @@ import androidx.annotation.RequiresPermission
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.budslab.connection.BudsRepository
+import com.budslab.protocol.EncoCommands
 import com.budslab.state.DeviceState
 import kotlinx.coroutines.flow.StateFlow
 
@@ -37,6 +38,12 @@ class BudsViewModel(application: Application) : AndroidViewModel(application) {
 
     fun disconnect() {
         repository.disconnect()
+    }
+
+    /** Send the VERIFIED ANC-mode SET (0x0404). Requires BLUETOOTH_CONNECT. */
+    @RequiresPermission(Manifest.permission.BLUETOOTH_CONNECT)
+    fun setAncMode(mode: EncoCommands.AncMode) {
+        repository.setAncMode(mode)
     }
 
     override fun onCleared() {

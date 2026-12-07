@@ -21,6 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.budslab.app.BudsViewModel
+import com.budslab.protocol.EncoCommands
 
 private enum class Tab(val label: String) {
     DASHBOARD("Dashboard"),
@@ -39,6 +40,7 @@ fun BudsLabApp(
     hasConnectPermission: Boolean,
     onConnectRequested: () -> Unit,
     onDisconnectRequested: () -> Unit,
+    onSetAncMode: (EncoCommands.AncMode) -> Unit,
 ) {
     val state by viewModel.state.collectAsState()
     var tab by remember { mutableStateOf(Tab.DASHBOARD) }
@@ -75,6 +77,7 @@ fun BudsLabApp(
                     hasConnectPermission = hasConnectPermission,
                     onConnectRequested = onConnectRequested,
                     onDisconnectRequested = onDisconnectRequested,
+                    onSetAncMode = onSetAncMode,
                 )
                 Tab.INSPECTOR -> ProtocolInspectorScreen(state = state)
             }

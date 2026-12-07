@@ -57,14 +57,32 @@ data class RawFrameLogEntry(
  * The complete observable state of the device, assembled ONLY from verified
  * inbound data plus transport status. Unverified feature areas (ANC, EQ,
  * gestures, codec, spatial, firmware) deliberately have no fields here — the UI
- * renders them as explicit "not yet supported" cards instead.
+ * renders them as explicit "not yet supported" cards instead. ANC IS verified
+ * (SET 0x0404, EXP-0009), so it has real state in [anc].
  */
 data class DeviceState(
     val connection: ConnectionStatus = ConnectionStatus.DISCONNECTED,
     val device: DeviceInfo = DeviceInfo(),
     val battery: BatteryState = BatteryState(),
     val pairedHosts: List<PairedHost> = emptyList(),
+    val anc: AncControlState = AncControlState(),
     val frameLog: List<RawFrameLogEntry> = emptyList(),
     /** Human-readable last error, when [connection] is ERROR. */
     val errorMessage: String? = null,
+)
+
+/**
+ * State of the VERIFIED ANC-mode control (EXP-0009, SET 0x0404).
+ *
+ * Honesty note: the device does NOT expose a reliable *live* mode read (0x010C
+ * is a static info field, EXP-0009), so [lastSent] is what WE last commanded,
+ * never a claimed current device mode. [acked] reflects the 0x8404 status byte.
+ */
+data class AncControlState(
+    /** The mode value we last SET (0x01/0x02/0x04/0x08), or null if none sent. */
+    val lastSent: Int? = null,
+    /** True once the device ACKed the last SET with status 0x00. */
+    val acked: Boolean = false,
+    /** True while a SET is in flight (debounces repeats). */
+    val pending: Boolean = false,
 )

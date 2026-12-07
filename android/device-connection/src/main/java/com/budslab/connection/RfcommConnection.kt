@@ -11,6 +11,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.util.UUID
 import kotlin.coroutines.coroutineContext
@@ -65,6 +66,20 @@ class RfcommConnection(
             if (read > 0) emit(buffer.copyOf(read))
         }
     }.flowOn(ioDispatcher)
+
+    /**
+     * Write raw frame bytes to the channel. Used ONLY for VERIFIED host->device
+     * commands built by [com.budslab.protocol.EncoCommands]; the repository
+     * gates which frames may be sent. Blocking write dispatched on IO.
+     *
+     * @throws IOException if the socket is not connected or the write fails.
+     */
+    @RequiresPermission(Manifest.permission.BLUETOOTH_CONNECT)
+    suspend fun write(bytes: ByteArray) = withContext(ioDispatcher) {
+        val out = requireNotNull(socket) { "connect() must be called first" }.outputStream
+        out.write(bytes)
+        out.flush()
+    }
 
     /** Close the socket; safe to call repeatedly. Interrupts a blocked read. */
     fun close() {
