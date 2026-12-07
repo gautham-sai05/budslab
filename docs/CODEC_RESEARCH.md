@@ -133,6 +133,21 @@ about the call codec, and vice versa (CLAUDE.md rule 3).
 
 ---
 
+## Read-only ADB observation (2026-12-08, buds idle/in-case, no active A2DP)
+- Phone `dumpsys bluetooth_manager`: `a2dp_source_offload_capability_mask: 31`
+  (0b11111) — the phone's A2DP hardware-offload path advertises the 5 standard
+  offload codecs (SBC/AAC/aptX/aptX-HD/LDAC). LHDC is a vendor/software codec,
+  not in this offload mask. Confidence: VERIFIED (phone-side capability only).
+- `optional codec(support=1 | enabled=1)` for the Buds 4 (Fast Pair metadata,
+  EXP-0007) → LHDC available and enabled for this pairing.
+- The **actually negotiated** codec cannot be read right now: `mA2dpConnectedDeviceNum: 0`,
+  `active_acl_num 0` (buds disconnected). Reading the live `BluetoothCodecConfig`
+  (sample rate / bit depth / bitrate) requires an active A2DP stream — deferred to
+  the next session with the buds connected and audio playing. Until then the
+  negotiated-codec claim is NOT TESTED.
+
+---
+
 ## Sources (web; THEORETICAL / generic-standard, not Buds-4 facts)
 - LHDC (codec) overview, AOSP-since-10, versions —
   https://en.wikipedia.org/wiki/LHDC_(codec)
