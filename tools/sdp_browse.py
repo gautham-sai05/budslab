@@ -59,7 +59,15 @@ ATTR_NAMES = {
     0x0102: "ProviderName",
 }
 
-PROTO_NAMES = {0x0001: "SDP", 0x0003: "RFCOMM", 0x0008: "OBEX", 0x0100: "L2CAP", 0x0019: "AVCTP", 0x0017: "AVDTP"}
+PROTO_NAMES = {
+    0x0001: "SDP",
+    0x0003: "RFCOMM",
+    0x0007: "ATT",
+    0x0008: "OBEX",
+    0x0017: "AVCTP",   # AVRCP control, L2CAP PSM 23
+    0x0019: "AVDTP",   # A2DP streaming, L2CAP PSM 25
+    0x0100: "L2CAP",
+}
 
 
 # --------------------------------------------------------------------------
@@ -169,11 +177,33 @@ def bt_connect(sock: socket.socket, target, timeout: float = 20.0) -> None:
         raise OSError(err, os.strerror(err))
 
 
-def sdp_query(addr: str, search_uuid: int = PUBLIC_BROWSE_ROOT, timeout: float = 15.0) -> list:
-    """ServiceSearchAttributeRequest for all attributes of all services."""
-    sock = socket.socket(socket.AF_BLUETOOTH, socket.SOCK_SEQPACKET, socket.BTPROTO_L2CAP)
-    bt_connect(sock, (addr, SDP_PSM), timeout=timeout)
-    sock.settimeout(timeout)
+def encode_search_uuid(u) -> bytes:
+    """Encode a search UUID as a data element: 16-bit if it fits, else 128-bit."""
+    if isinstance(u, int):
+        return de_uuid16(u)
+    if isinstance(u, str):
+        u = _uuid.UUID(u)
+    # A UUID derived from the Bluetooth base can be sent in its short form.
+    if (u.int & ((1 << 96) - 1)) == BT_BASE.int and (u.int >> 96) <= 0xFFFF:
+        return de_uuid16(u.int >> 96)
+    return de_uuid128(u)
+
+
+def sdp_query(addr: str, search_uuid=PUBLIC_BROWSE_ROOT, timeout: float = 15.0,
+              sock: socket.socket | None = None) -> list:
+    """ServiceSearchAttributeRequest for all attributes of matching services.
+
+    search_uuid may be a 16-bit int or a 128-bit UUID / UUID string. Vendor
+    services are frequently NOT registered in the Public Browse Group, so
+    browsing alone will not reveal them -- they must be searched for by their
+    own UUID. Pass an open socket to reuse one L2CAP connection for several
+    queries.
+    """
+    owns_sock = sock is None
+    if owns_sock:
+        sock = socket.socket(socket.AF_BLUETOOTH, socket.SOCK_SEQPACKET, socket.BTPROTO_L2CAP)
+        bt_connect(sock, (addr, SDP_PSM), timeout=timeout)
+        sock.settimeout(timeout)
 
     attr_lists = []
     cont = b"\x00"
@@ -182,7 +212,7 @@ def sdp_query(addr: str, search_uuid: int = PUBLIC_BROWSE_ROOT, timeout: float =
     try:
         while True:
             params = (
-                de_seq(de_uuid16(search_uuid))      # ServiceSearchPattern
+                de_seq(encode_search_uuid(search_uuid))  # ServiceSearchPattern
                 + struct.pack(">H", 0xFFFF)          # MaximumAttributeByteCount
                 + de_seq(de_uint32(0x0000FFFF))      # AttributeIDList: all
                 + cont
@@ -208,7 +238,8 @@ def sdp_query(addr: str, search_uuid: int = PUBLIC_BROWSE_ROOT, timeout: float =
             if cont_len == 0:
                 break
     finally:
-        sock.close()
+        if owns_sock:
+            sock.close()
 
     full = b"".join(raw_chunks)
     records, off = parse_de(full, 0)

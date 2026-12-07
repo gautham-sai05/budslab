@@ -34,3 +34,6 @@ secrets*
 
 # Phone probe output: contains paired MACs, account ids, package inventory
 research/phone/
+
+# Local-only security research track (user-authorized, own device). NEVER pushed.
+research/security/

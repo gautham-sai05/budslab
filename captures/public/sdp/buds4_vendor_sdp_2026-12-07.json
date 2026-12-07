@@ -1,0 +1,559 @@
+{
+  "0000079a-d102-11e1-9b23-00025b00a5a5": [
+    {
+      "attributes": {
+        "0x0000 ServiceRecordHandle": 65544,
+        "0x0001 ServiceClassIDList": [
+          "0000079a-d102-11e1-9b23-00025b00a5a5"
+        ],
+        "0x0004 ProtocolDescriptorList": [
+          [
+            "00000100-0000-1000-8000-00805f9b34fb"
+          ],
+          [
+            "00000003-0000-1000-8000-00805f9b34fb",
+            15
+          ]
+        ],
+        "0x0009 BluetoothProfileDescriptorList": [
+          [
+            "00001101-0000-1000-8000-00805f9b34fb",
+            258
+          ]
+        ],
+        "0x0100 ServiceName": "enco link\u0000"
+      },
+      "service_classes": [
+        "0000079a-d102-11e1-9b23-00025b00a5a5"
+      ],
+      "service_name": "enco link\u0000",
+      "protocol_stack": [
+        "L2CAP",
+        "RFCOMM"
+      ],
+      "rfcomm_channel": 15,
+      "l2cap_psm": null
+    }
+  ],
+  "df21fe2c-2515-4fdb-8886-f12c4d67927c": [
+    {
+      "attributes": {
+        "0x0000 ServiceRecordHandle": 65542,
+        "0x0001 ServiceClassIDList": [
+          "df21fe2c-2515-4fdb-8886-f12c4d67927c"
+        ],
+        "0x0004 ProtocolDescriptorList": [
+          [
+            "00000100-0000-1000-8000-00805f9b34fb"
+          ],
+          [
+            "00000003-0000-1000-8000-00805f9b34fb",
+            17
+          ]
+        ],
+        "0x0009 BluetoothProfileDescriptorList": [
+          [
+            "00001101-0000-1000-8000-00805f9b34fb",
+            258
+          ]
+        ],
+        "0x0100 ServiceName": "RFCOMM COM\u0000"
+      },
+      "service_classes": [
+        "df21fe2c-2515-4fdb-8886-f12c4d67927c"
+      ],
+      "service_name": "RFCOMM COM\u0000",
+      "protocol_stack": [
+        "L2CAP",
+        "RFCOMM"
+      ],
+      "rfcomm_channel": 17,
+      "l2cap_psm": null
+    }
+  ],
+  "99999999-9999-9999-9999-999999999999": [
+    {
+      "attributes": {
+        "0x0000 ServiceRecordHandle": 65543,
+        "0x0001 ServiceClassIDList": [
+          "99999999-9999-9999-9999-999999999999"
+        ],
+        "0x0004 ProtocolDescriptorList": [
+          [
+            "00000100-0000-1000-8000-00805f9b34fb"
+          ],
+          [
+            "00000003-0000-1000-8000-00805f9b34fb",
+            29
+          ]
+        ],
+        "0x0009 BluetoothProfileDescriptorList": [
+          [
+            "00001101-0000-1000-8000-00805f9b34fb",
+            258
+          ]
+        ],
+        "0x0100 ServiceName": "WATCH\u0000"
+      },
+      "service_classes": [
+        "99999999-9999-9999-9999-999999999999"
+      ],
+      "service_name": "WATCH\u0000",
+      "protocol_stack": [
+        "L2CAP",
+        "RFCOMM"
+      ],
+      "rfcomm_channel": 29,
+      "l2cap_psm": null
+    }
+  ],
+  "SerialPort(SPP) 0x1101": [
+    {
+      "attributes": {
+        "0x0000 ServiceRecordHandle": 65542,
+        "0x0001 ServiceClassIDList": [
+          "df21fe2c-2515-4fdb-8886-f12c4d67927c"
+        ],
+        "0x0004 ProtocolDescriptorList": [
+          [
+            "00000100-0000-1000-8000-00805f9b34fb"
+          ],
+          [
+            "00000003-0000-1000-8000-00805f9b34fb",
+            17
+          ]
+        ],
+        "0x0009 BluetoothProfileDescriptorList": [
+          [
+            "00001101-0000-1000-8000-00805f9b34fb",
+            258
+          ]
+        ],
+        "0x0100 ServiceName": "RFCOMM COM\u0000"
+      },
+      "service_classes": [
+        "df21fe2c-2515-4fdb-8886-f12c4d67927c"
+      ],
+      "service_name": "RFCOMM COM\u0000",
+      "protocol_stack": [
+        "L2CAP",
+        "RFCOMM"
+      ],
+      "rfcomm_channel": 17,
+      "l2cap_psm": null
+    },
+    {
+      "attributes": {
+        "0x0000 ServiceRecordHandle": 65543,
+        "0x0001 ServiceClassIDList": [
+          "99999999-9999-9999-9999-999999999999"
+        ],
+        "0x0004 ProtocolDescriptorList": [
+          [
+            "00000100-0000-1000-8000-00805f9b34fb"
+          ],
+          [
+            "00000003-0000-1000-8000-00805f9b34fb",
+            29
+          ]
+        ],
+        "0x0009 BluetoothProfileDescriptorList": [
+          [
+            "00001101-0000-1000-8000-00805f9b34fb",
+            258
+          ]
+        ],
+        "0x0100 ServiceName": "WATCH\u0000"
+      },
+      "service_classes": [
+        "99999999-9999-9999-9999-999999999999"
+      ],
+      "service_name": "WATCH\u0000",
+      "protocol_stack": [
+        "L2CAP",
+        "RFCOMM"
+      ],
+      "rfcomm_channel": 29,
+      "l2cap_psm": null
+    },
+    {
+      "attributes": {
+        "0x0000 ServiceRecordHandle": 65544,
+        "0x0001 ServiceClassIDList": [
+          "0000079a-d102-11e1-9b23-00025b00a5a5"
+        ],
+        "0x0004 ProtocolDescriptorList": [
+          [
+            "00000100-0000-1000-8000-00805f9b34fb"
+          ],
+          [
+            "00000003-0000-1000-8000-00805f9b34fb",
+            15
+          ]
+        ],
+        "0x0009 BluetoothProfileDescriptorList": [
+          [
+            "00001101-0000-1000-8000-00805f9b34fb",
+            258
+          ]
+        ],
+        "0x0100 ServiceName": "enco link\u0000"
+      },
+      "service_classes": [
+        "0000079a-d102-11e1-9b23-00025b00a5a5"
+      ],
+      "service_name": "enco link\u0000",
+      "protocol_stack": [
+        "L2CAP",
+        "RFCOMM"
+      ],
+      "rfcomm_channel": 15,
+      "l2cap_psm": null
+    }
+  ],
+  "L2CAP 0x0100": [
+    {
+      "attributes": {
+        "0x0000 ServiceRecordHandle": 65536,
+        "0x0001 ServiceClassIDList": [
+          "0000110e-0000-1000-8000-00805f9b34fb",
+          "0000110f-0000-1000-8000-00805f9b34fb"
+        ],
+        "0x0002 ServiceRecordState": 17422,
+        "0x0004 ProtocolDescriptorList": [
+          [
+            "00000100-0000-1000-8000-00805f9b34fb",
+            23
+          ],
+          [
+            "00000017-0000-1000-8000-00805f9b34fb",
+            260
+          ]
+        ],
+        "0x0005 BrowseGroupList": [
+          "00001002-0000-1000-8000-00805f9b34fb"
+        ],
+        "0x0009 BluetoothProfileDescriptorList": [
+          [
+            "0000110e-0000-1000-8000-00805f9b34fb",
+            261
+          ]
+        ],
+        "0x0100 ServiceName": "Advanced Audio",
+        "0x0102 ProviderName": "MtView",
+        "0x0311": 1
+      },
+      "service_classes": [
+        "0000110e-0000-1000-8000-00805f9b34fb",
+        "0000110f-0000-1000-8000-00805f9b34fb"
+      ],
+      "service_name": "Advanced Audio",
+      "protocol_stack": [
+        "L2CAP",
+        "AVCTP"
+      ],
+      "rfcomm_channel": null,
+      "l2cap_psm": 23
+    },
+    {
+      "attributes": {
+        "0x0000 ServiceRecordHandle": 65537,
+        "0x0001 ServiceClassIDList": [
+          "0000110c-0000-1000-8000-00805f9b34fb"
+        ],
+        "0x0004 ProtocolDescriptorList": [
+          [
+            "00000100-0000-1000-8000-00805f9b34fb",
+            23
+          ],
+          [
+            "00000017-0000-1000-8000-00805f9b34fb",
+            260
+          ]
+        ],
+        "0x0005 BrowseGroupList": [
+          "00001002-0000-1000-8000-00805f9b34fb"
+        ],
+        "0x0009 BluetoothProfileDescriptorList": [
+          [
+            "0000110e-0000-1000-8000-00805f9b34fb",
+            261
+          ]
+        ],
+        "0x000d AdditionalProtocolDescriptorLists": [
+          [
+            [
+              "00000100-0000-1000-8000-00805f9b34fb",
+              27
+            ],
+            [
+              "00000017-0000-1000-8000-00805f9b34fb",
+              260
+            ]
+          ]
+        ],
+        "0x0100 ServiceName": "AVRCP Remote Control Target",
+        "0x0102 ProviderName": "MtView",
+        "0x0311": 2
+      },
+      "service_classes": [
+        "0000110c-0000-1000-8000-00805f9b34fb"
+      ],
+      "service_name": "AVRCP Remote Control Target",
+      "protocol_stack": [
+        "L2CAP",
+        "AVCTP"
+      ],
+      "rfcomm_channel": null,
+      "l2cap_psm": 23
+    },
+    {
+      "attributes": {
+        "0x0000 ServiceRecordHandle": 65538,
+        "0x0001 ServiceClassIDList": [
+          "0000110b-0000-1000-8000-00805f9b34fb"
+        ],
+        "0x0004 ProtocolDescriptorList": [
+          [
+            "00000100-0000-1000-8000-00805f9b34fb",
+            25
+          ],
+          [
+            "00000019-0000-1000-8000-00805f9b34fb",
+            259
+          ]
+        ],
+        "0x0005 BrowseGroupList": [
+          "00001002-0000-1000-8000-00805f9b34fb"
+        ],
+        "0x0009 BluetoothProfileDescriptorList": [
+          [
+            "0000110d-0000-1000-8000-00805f9b34fb",
+            260
+          ]
+        ],
+        "0x0311": 3
+      },
+      "service_classes": [
+        "0000110b-0000-1000-8000-00805f9b34fb"
+      ],
+      "service_name": null,
+      "protocol_stack": [
+        "L2CAP",
+        "AVDTP"
+      ],
+      "rfcomm_channel": null,
+      "l2cap_psm": 25
+    },
+    {
+      "attributes": {
+        "0x0000 ServiceRecordHandle": 65539,
+        "0x0001 ServiceClassIDList": [
+          "0000111e-0000-1000-8000-00805f9b34fb",
+          "00001203-0000-1000-8000-00805f9b34fb"
+        ],
+        "0x0004 ProtocolDescriptorList": [
+          [
+            "00000100-0000-1000-8000-00805f9b34fb"
+          ],
+          [
+            "00000003-0000-1000-8000-00805f9b34fb",
+            3
+          ]
+        ],
+        "0x0005 BrowseGroupList": [
+          "00001002-0000-1000-8000-00805f9b34fb"
+        ],
+        "0x0006 LanguageBaseAttributeIDList": [
+          25966,
+          106,
+          256
+        ],
+        "0x0009 BluetoothProfileDescriptorList": [
+          [
+            "0000111e-0000-1000-8000-00805f9b34fb",
+            264
+          ]
+        ],
+        "0x0311": 63
+      },
+      "service_classes": [
+        "0000111e-0000-1000-8000-00805f9b34fb",
+        "00001203-0000-1000-8000-00805f9b34fb"
+      ],
+      "service_name": null,
+      "protocol_stack": [
+        "L2CAP",
+        "RFCOMM"
+      ],
+      "rfcomm_channel": 3,
+      "l2cap_psm": null
+    },
+    {
+      "attributes": {
+        "0x0000 ServiceRecordHandle": 65540,
+        "0x0001 ServiceClassIDList": [
+          "00001800-0000-1000-8000-00805f9b34fb"
+        ],
+        "0x0004 ProtocolDescriptorList": [
+          [
+            "00000100-0000-1000-8000-00805f9b34fb",
+            31
+          ],
+          [
+            "00000007-0000-1000-8000-00805f9b34fb",
+            1,
+            31
+          ]
+        ],
+        "0x0005 BrowseGroupList": [
+          "00001002-0000-1000-8000-00805f9b34fb"
+        ]
+      },
+      "service_classes": [
+        "00001800-0000-1000-8000-00805f9b34fb"
+      ],
+      "service_name": null,
+      "protocol_stack": [
+        "L2CAP",
+        "ATT"
+      ],
+      "rfcomm_channel": null,
+      "l2cap_psm": 31
+    },
+    {
+      "attributes": {
+        "0x0000 ServiceRecordHandle": 65541,
+        "0x0001 ServiceClassIDList": [
+          "00001801-0000-1000-8000-00805f9b34fb"
+        ],
+        "0x0004 ProtocolDescriptorList": [
+          [
+            "00000100-0000-1000-8000-00805f9b34fb",
+            31
+          ],
+          [
+            "00000007-0000-1000-8000-00805f9b34fb",
+            32,
+            63
+          ]
+        ],
+        "0x0005 BrowseGroupList": [
+          "00001002-0000-1000-8000-00805f9b34fb"
+        ]
+      },
+      "service_classes": [
+        "00001801-0000-1000-8000-00805f9b34fb"
+      ],
+      "service_name": null,
+      "protocol_stack": [
+        "L2CAP",
+        "ATT"
+      ],
+      "rfcomm_channel": null,
+      "l2cap_psm": 31
+    },
+    {
+      "attributes": {
+        "0x0000 ServiceRecordHandle": 65542,
+        "0x0001 ServiceClassIDList": [
+          "df21fe2c-2515-4fdb-8886-f12c4d67927c"
+        ],
+        "0x0004 ProtocolDescriptorList": [
+          [
+            "00000100-0000-1000-8000-00805f9b34fb"
+          ],
+          [
+            "00000003-0000-1000-8000-00805f9b34fb",
+            17
+          ]
+        ],
+        "0x0009 BluetoothProfileDescriptorList": [
+          [
+            "00001101-0000-1000-8000-00805f9b34fb",
+            258
+          ]
+        ],
+        "0x0100 ServiceName": "RFCOMM COM\u0000"
+      },
+      "service_classes": [
+        "df21fe2c-2515-4fdb-8886-f12c4d67927c"
+      ],
+      "service_name": "RFCOMM COM\u0000",
+      "protocol_stack": [
+        "L2CAP",
+        "RFCOMM"
+      ],
+      "rfcomm_channel": 17,
+      "l2cap_psm": null
+    },
+    {
+      "attributes": {
+        "0x0000 ServiceRecordHandle": 65543,
+        "0x0001 ServiceClassIDList": [
+          "99999999-9999-9999-9999-999999999999"
+        ],
+        "0x0004 ProtocolDescriptorList": [
+          [
+            "00000100-0000-1000-8000-00805f9b34fb"
+          ],
+          [
+            "00000003-0000-1000-8000-00805f9b34fb",
+            29
+          ]
+        ],
+        "0x0009 BluetoothProfileDescriptorList": [
+          [
+            "00001101-0000-1000-8000-00805f9b34fb",
+            258
+          ]
+        ],
+        "0x0100 ServiceName": "WATCH\u0000"
+      },
+      "service_classes": [
+        "99999999-9999-9999-9999-999999999999"
+      ],
+      "service_name": "WATCH\u0000",
+      "protocol_stack": [
+        "L2CAP",
+        "RFCOMM"
+      ],
+      "rfcomm_channel": 29,
+      "l2cap_psm": null
+    },
+    {
+      "attributes": {
+        "0x0000 ServiceRecordHandle": 65544,
+        "0x0001 ServiceClassIDList": [
+          "0000079a-d102-11e1-9b23-00025b00a5a5"
+        ],
+        "0x0004 ProtocolDescriptorList": [
+          [
+            "00000100-0000-1000-8000-00805f9b34fb"
+          ],
+          [
+            "00000003-0000-1000-8000-00805f9b34fb",
+            15
+          ]
+        ],
+        "0x0009 BluetoothProfileDescriptorList": [
+          [
+            "00001101-0000-1000-8000-00805f9b34fb",
+            258
+          ]
+        ],
+        "0x0100 ServiceName": "enco link\u0000"
+      },
+      "service_classes": [
+        "0000079a-d102-11e1-9b23-00025b00a5a5"
+      ],
+      "service_name": "enco link\u0000",
+      "protocol_stack": [
+        "L2CAP",
+        "RFCOMM"
+      ],
+      "rfcomm_channel": 15,
+      "l2cap_psm": null
+    }
+  ]
+}
