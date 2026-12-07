@@ -220,6 +220,30 @@ def test_enco_link_fsn_fragment_reassembly():
     assert p.payload == bytes.fromhex("0102030405")
 
 
+def test_enco_link_0x811e_regression_the_old_parser_misread():
+    # EXP-0011 ground truth: the 0x811E ear-scan response has link header
+    # `aa b7 01 00 00 1e 81 ...` — a 2-BYTE LEB128 length of 183. The old
+    # 1-byte-length parser read 0xb7=183 as the length and misaligned every
+    # field, yielding the phantom cmd=0x1e00 / plen=45064. The corrected parser
+    # must recover cmd=0x811E, plen=176. (Real ear-scan payload bytes live only
+    # in the gitignored raw capture; a dummy payload is used here.)
+    plen = 176
+    packet = bytes([0x1e, 0x81, 0x02, plen & 0xFF, plen >> 8]) + bytes(plen)
+    body = bytes([0x00, 0x00]) + packet            # ctrl=0, reserved=0
+    assert len(body) == 183                        # forces a 2-byte LEB128
+    frame = b"\xaa" + bytes([(183 & 0x7F) | 0x80, 183 >> 7]) + body
+    assert frame[:7].hex(" ") == "aa b7 01 00 00 1e 81"   # the exact on-wire header
+    p = parse_enco_link(frame)[0]
+    assert p.valid
+    assert p.cmd == 0x811E
+    assert p.is_response is True
+    assert p.request_cmd == 0x011E
+    assert p.seq == 0x02
+    assert p.plen == 176
+    assert len(p.payload) == 176
+    assert p.fragments == 1
+
+
 def test_enco_link_truncated_tail_waits_not_drops():
     # A complete packet followed by the start of another: only the first emits,
     # the partial tail is retained (no silent drop, no over-read).

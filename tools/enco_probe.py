@@ -51,6 +51,7 @@ def main() -> int:
     ap.add_argument("--listen", type=float, default=6.0)
     ap.add_argument("--allow-set", action="store_true", help="permit 0x04xx SET opcodes")
     ap.add_argument("--out", help="append a text log")
+    ap.add_argument("--raw", help="write ALL raw received bytes to this file (ground truth)")
     a = ap.parse_args()
 
     # each --send is OP or OP:hexbyte,hexbyte  (per-op payload)
@@ -74,6 +75,7 @@ def main() -> int:
     bt_connect(s, (a.address, a.channel), timeout=20.0)
     print(f"[+] RFCOMM ch{a.channel} connected; writing nothing but the requested opcodes\n")
     log = open(a.out, "a") if a.out else None
+    raw = open(a.raw, "wb") if a.raw else None
     seq = 1
     s.setblocking(False)
     reasm = EncoLinkReassembler()   # persists across recvs so splits reassemble
@@ -87,6 +89,7 @@ def main() -> int:
             except BlockingIOError: continue
             if not d: print("  [peer closed]"); break
             got += d
+            if raw: raw.write(d); raw.flush()
             for pkt in reasm.feed(bytes(d)):
                 line = f"  [{tag}] RX {fmt(pkt)}"
                 print(line)
@@ -105,6 +108,7 @@ def main() -> int:
     finally:
         s.close()
         if log: log.close()
+        if raw: raw.close()
     return 0
 
 if __name__ == "__main__":

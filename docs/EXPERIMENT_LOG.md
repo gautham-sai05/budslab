@@ -302,3 +302,42 @@ anyone can re-run it. No entry may assert a result the stored data does not show
   interaction occurred — this is a pure host-side parser fix.
 - **Raw data:** code + tests in this commit; existing capture `enco_link_idle_2026-12-07.bin` is the
   ground-truth vector.
+
+---
+
+## EXP-0011 — 0x011E "oversized response" proven to be a host parser artifact, not a device defect
+- **Date:** 2026-12-08
+- **Operator:** Agent 0 (lead, main thread), live device, READ-ONLY (GET opcodes only).
+- **Conditions:** Buds 4 connected to the workstation over BR/EDR; battery 90%. One RFCOMM ch15
+  session. No SET (0x04xx), no OTA (0x03xx) — only identity 0x0100 and the ear-scan GET 0x011E.
+- **Background:** `captures/raw/probe_getsweep_2026-12-08.log` recorded a 0x011E request whose
+  response the THEN-CURRENT `enco_probe.py` parser decoded as `cmd=0x1e00, plen=45064` plus a
+  stray `trailing d1` — the "oversized / mis-reassembled response" the continuation brief flagged.
+  The raw bytes had not been saved, only that lossy parse.
+- **Method:** re-ran the identical 0x011E GET with the corrected `EncoLinkReassembler`
+  (EXP-0010), this time saving the raw RX bytes (`--raw`). Then re-parsed the raw capture offline.
+- **Observations (VERIFIED on device + against saved raw bytes):**
+  - The 0x811E response's link header is **`aa b7 01 00 00 1e 81 02 b0 00 …`** — i.e. a **2-byte
+    LEB128 length = 183** (0xb7 has its continuation bit set; `0x37 | (0x01<<7) = 183`).
+  - The OLD parser assumed a 1-byte length, read `0xb7 = 183` as the whole length, and thereby
+    misaligned every packet-layer field → phantom `cmd=0x1e00`, `plen=45064`, and a "trailing"
+    byte. **Pure host-side misparse.**
+  - The CORRECTED parser decodes it as `cmd=0x811E (response of 0x011E), seq=2, plen=176,
+    payload=176 bytes, fragments=1, valid=True` — `got == plen`, zero slack, no trailing.
+  - The response is a **single frame** (not fragmented); the defect was the multi-byte LEB128
+    length alone, which is one of the two bug classes EXP-0010 fixed.
+- **Conclusion:** the 0x011E "oversized response" is **NOT a device defect** — it was the host
+  tool's single-byte-length assumption. Classified FALSE POSITIVE as a device/security issue;
+  CONFIRMED as a (now-fixed) host parser bug. 0x011E/0x811E is a valid read-only GET whose response
+  is a 176-byte hearing-enhancement / ear-scan data block (payload semantics EXPERIMENTAL — the
+  bytes look like IEEE-754 floats + a trailing tag, not yet decoded).
+- **Confidence:** VERIFIED (framing, the multi-byte-LEB128 root cause, and the corrected decode,
+  all against saved raw device bytes).
+- **Limitations:** the live multi-FRAGMENT (FSN) path is still only CONFIRMED-IN-CODE — this
+  response fit in one link frame, so it exercised multi-byte LEB128 but not reassembly across
+  fragments. A response larger than the device MTU is the capture that would promote FSN
+  reassembly to VERIFIED-on-wire.
+- **Raw data:** `captures/raw/ear_scan_011e_2026-12-08.bin` (gitignored — contains the ch15
+  connected-hosts frame with host names/MACs, and ear-scan data; do NOT commit),
+  `captures/raw/probe_011e_2026-12-08.log`. Regression test (dummy payload, no personal bytes):
+  `test_enco_link_0x811e_regression_the_old_parser_misread` in `tests/test_protocol.py`.

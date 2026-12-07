@@ -198,6 +198,22 @@ frames:
         confidence: verified
     cross_check: "bluetoothctl independently reported Battery 100% at the same time; captured payload 64 64 3c => L=100 R=100 case=60."
 
+  # --- Channel 15 enco-link GET: ear-scan / hearing-enhancement data ---------
+  - channel: 15
+    name: ear_scan_data
+    direction: host->device            # GET request; device replies 0x811E
+    cmd: 0x011E
+    response_cmd: 0x811E
+    confidence: verified               # framing VERIFIED on device (EXP-0011)
+    capture_ref: captures/raw/ear_scan_011e_2026-12-08.bin
+    request:
+      note: "empty-payload GET over the enco_link_framing two-layer format."
+    response:
+      note: "cmd 0x811E, plen 176 in the captured run; link length was a 2-byte LEB128 (183) — the frame that broke the pre-EXP-0010 single-byte-length parser."
+      payload_semantics: experimental
+      payload_note: "176-byte hearing-enhancement / ear-scan block; bytes resemble IEEE-754 floats plus a trailing tag. NOT yet decoded field-by-field. Do not interpret individual values."
+    verified_by: EXP-0011
+
   # ---------------------------------------------------------------------------
   # TODO STUBS - UNVERIFIED. NOT backed by any capture (capture_ref: null).
   # Structure placeholders only, so codec.py and the Android registry have the
