@@ -147,3 +147,81 @@ anyone can re-run it. No entry may assert a result the stored data does not show
 - **Confidence:** VERIFIED (negative: no vendor-channel event on ch15/17 without a subscribe).
   The seq-counter-per-push behaviour is now VERIFIED across three connections (01, 02, 03).
 - **Raw data:** `captures/raw/correlation_2026-12-07.log`.
+
+---
+
+## EXP-0006 — Full protocol recovered from Melody v17.6.6 SDK (static)
+- **Date:** 2026-12-08
+- **Operator:** automated (APK-mining agents over the decompiled com.oplus.melody.btsdk)
+- **Method:** androguard decompile of the stock companion app (pure-Java SDK); read the
+  encoder/decoder/dispatch classes; reconciled every claim against the live captures.
+- **Observations (confidence as noted):**
+  - **Two-layer enco-link framing, VERIFIED against the ch15 capture:**
+    - Link layer: `[0]=0xAA sync | [1]=length (LEB128 varint = #bytes after the length field)
+      | [2]=control (low 2 bits = fragmentation FSN: 0 single, 3 last) | [3]=reserved 0 |
+      payload@4` (or @5 when fragmented).
+    - Packet layer (5-byte header): `[0..1]=command u16 LE (bit15 0x8000 = response flag) |
+      [2]=sequence counter (++ per TX, wraps 255) | [3..4]=payload length u16 LE | [5..]=payload`.
+    - **No checksum/CRC anywhere** (relies on RFCOMM reliability).
+    - Our `AA 36 00 00 04 02 01 2F 00 06 02 …` = command **0x0204** (notify / multi-connect
+      status), seq 1, payloadLen 0x2F; payload `[06]=sub-op multi-connect, [02]=device count 2`,
+      then two device records → the multipoint state. (So the earlier "TLV" reading was wrong;
+      corrected.)
+  - **Transport:** insecure RFCOMM via SDP UUID `0000079A-…` (`createRfcommSocketToServiceRecord`).
+    Channels 15/17/29 are SDP-assigned, not hard-coded.
+  - **Handshake / subscribe (explains EXP-0005's silence), CONFIRMED-IN-CODE:**
+    1. on connect → send `0x0100` (get earphone identity), empty payload; device replies `0x8100`.
+    2. send `0x0200` (get capability) → device replies `0x8200` with its event-ID set.
+    3. send `0x0205` REGISTER_NOTIFICATION_MULTI `[count, ids…]` → device acks `0x8205`.
+    4. **only then** does the device push notifications such as `0x0204`.
+  - **Opcode scheme:** `0x01xx`=GET, `0x04xx`=SET, `0x02xx`=notify/subscribe, `0x03xx`=OTA;
+    response = request | `0x8000`. ANC: **GET `0x010C`**, **SET `0x0404`**, SET payload
+    `[0x01, modeType, value]` (modeType 1/5 = mode bitmask; 2 = intensity level byte 0..255).
+  - **ch17 `0x03` framing is a DIFFERENT, separate service** — the enco-link parser hard-rejects
+    any non-0xAA first byte. ch17 = `[0x03][index][length u16 BE][payload]` (note BIG-endian,
+    opposite of enco-link). `03 03 00 03 64 64 3c` = index 3, len 3, battery L/R/case 100/100/60.
+  - **MICROPHONE — key negative finding:** grepping the entire decompiled SDK for
+    mic/microphone/beamform/vpu/bone/uplink/cvsd/msbc/swb/aptx/wind returns **zero** command hits.
+    The app exposes **no** microphone/call/codec control — the only host lever over noise behaviour
+    is the ANC mode/level on `0x0404`. Therefore the ANC→call-uplink degradation is **firmware
+    behaviour tied to the ANC mode value**, not something a phone-side app can re-route or fix.
+    (Independently consistent with the SCO/eSCO architecture.)
+- **Confidence:** framing VERIFIED (code + capture agree); opcodes IMPLEMENTABLE (code only, not yet
+  replayed on the device); ANC mode→byte enum still THEORETICAL (not in code; needs capture/probe).
+- **Raw data:** research/apk_analysis/ (gitignored; quotes decompiled proprietary code).
+
+---
+
+## EXP-0007 — Battery decode triple-confirmed via Android Fast Pair metadata
+- **Date:** 2026-12-08
+- **Method:** `adb shell dumpsys bluetooth_manager` custom-metadata for 88:92:CC:EF:90:33.
+- **Observations:** `untethered_left_battery=100 | untethered_right_battery=100 | case=60`;
+  `manufacturer_name=OnePlus Electronics (Shenzhen) Co., Ltd.`; `model_name=OnePlus Buds 4`;
+  `optional codec(support=1|enabled=1)` (LHDC active); low-battery thresholds L/R=15, case=19;
+  `is_preferred_microphone_for_calls=true`.
+- **Conclusion:** our ch17 battery decode (100/100/60) now agrees with THREE independent sources
+  (our frame decode, `bluetoothctl`, Android Fast Pair metadata) → VERIFIED.
+- **Confidence:** VERIFIED.
+
+---
+
+## EXP-0008 — First bidirectional comms; framing VERIFIED by round-trip
+- **Date:** 2026-12-08
+- **Operator:** Agent 0 (active, read-only), buds connected to workstation (pairing mode).
+- **Method:** `tools/enco_probe.py` sent three read-only requests on enco-link RFCOMM ch15 and
+  read the responses. Frames built from the reverse-engineered framing (link `AA <leb128 len>
+  00 00` + packet `<cmd u16 LE><seq><plen u16 LE><payload>`).
+- **Observations (all VERIFIED — device accepted our frames and answered correctly):**
+  - TX `AA 07 00 00 00 01 01 00 00` (cmd 0x0100 identity) → RX cmd **0x8100**, seq 1, payload
+    `00 ff 77 5a ea 67 0e 20 07` (status 0x00 = OK; remaining = identity/version block).
+  - TX cmd 0x0200 (capability) → RX **0x8200**, payload `00 09 01 02 03 04 08 0b f1 f2 f3`
+    = status OK, **count 9, event IDs {01,02,03,04,08,0b,f1,f2,f3}** (the subscribable set).
+  - TX cmd 0x010C (noise mode) → RX **0x810C**, payload `02 18 0c 20 1c` (current ANC state;
+    byte semantics being mapped in EXP-0009).
+  - The greeting push was again cmd 0x0204 (multipoint), seq now 2.
+- **Conclusion:** the enco-link framing, opcode scheme and `response = request|0x8000` rule are
+  **VERIFIED on the physical device** by successful round-trip. The connect handshake works. The
+  device exposed its 9-entry notification capability set, so event subscription (0x0205) is now
+  possible — removing the EXP-0005 limitation. No device state was changed (read-only opcodes only).
+- **Confidence:** VERIFIED (framing, handshake, these opcodes).
+- **Raw data:** `captures/raw/probe_readonly_2026-12-08.log`.

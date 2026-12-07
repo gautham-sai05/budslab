@@ -37,3 +37,6 @@ research/phone/
 
 # Local-only security research track (user-authorized, own device). NEVER pushed.
 research/security/
+
+# APK analysis notes quote decompiled proprietary code -> keep out of the public repo
+research/apk_analysis/
