@@ -5,7 +5,11 @@ Two framings are handled, BOTH derived only from captures in captures/raw/ and
 described in protocol/registry.yaml (the single source of truth, loaded at
 import):
 
-  * channel 15 "enco link"  -- aa <len> 00 00 04 02 <seq> <body...>
+  * channel 15 "enco link"  -- two-layer: link `AA <LEB128 len> <ctrl> <rsvd>
+    [<fragIdx>]` + packet `<cmd u16 LE> <seq> <plen u16 LE> <payload>`.
+    Parse/reassemble with EncoLinkReassembler; build with build_enco_link.
+    (The pre-EXP-0010 "aa <len> 00 00 04 02 <seq>" reading was wrong: `04 02`
+    is command 0x0204, not a static header.)
   * channel 17 "RFCOMM COM"  -- 03 <op> 00 <len> <payload[len]>, concatenated
 
 Confidence discipline (CLAUDE.md): the encoder refuses to emit any frame whose
@@ -501,13 +505,50 @@ def decode_ch17_stream(stream: bytes) -> list[Ch17Frame]:
 # ---------------------------------------------------------------------------
 # Encoder -- refuses anything not `verified`.
 # ---------------------------------------------------------------------------
-def encode_frame(name: str, payload: bytes = b"") -> bytes:
+def _leb128(n: int) -> bytes:
+    """Unsigned LEB128 encode (mirror of _read_leb128)."""
+    out = bytearray()
+    while True:
+        b = n & 0x7F
+        n >>= 7
+        out.append(b | (0x80 if n else 0))
+        if not n:
+            break
+    return bytes(out)
+
+
+def build_enco_link(cmd: int, seq: int, payload: bytes = b"") -> bytes:
+    """Build one single (unfragmented) enco-link frame for channel 15.
+
+    This is the VERIFIED host->device framing (EXP-0008/0009): the device
+    accepted frames of exactly this shape and answered correctly.
+
+      link:   AA <LEB128 len> <ctrl=0> <rsvd=0> <packet>
+      packet: <cmd u16 LE> <seq u8> <plen u16 LE> <payload>
+
+    Round-trips with [EncoLinkReassembler]. Fragmentation on TX is not emitted
+    here (the device MTU comfortably exceeds our command sizes); add it only if
+    a command payload ever needs splitting.
+    """
+    if not (0 <= cmd <= 0xFFFF):
+        raise EncoderRefused(f"cmd {cmd:#x} out of u16 range")
+    if len(payload) > 0xFFFF:
+        raise EncoderRefused("payload too long for u16 length field")
+    packet = bytes([cmd & 0xFF, (cmd >> 8) & 0xFF, seq & 0xFF,
+                    len(payload) & 0xFF, (len(payload) >> 8) & 0xFF]) + payload
+    body = bytes([0x00, 0x00]) + packet            # control=0, reserved=0
+    return b"\xAA" + _leb128(len(body)) + body
+
+
+def encode_frame(name: str, payload: bytes = b"", seq: int = 1) -> bytes:
     """Build the on-wire bytes for a registry frame by name.
 
     Raises EncoderRefused unless the frame is `confidence: verified`, so the
-    library can never emit guessed bytes. Currently only channel-17
-    (03 <op> 00 <len> <payload>) reconstruction is supported; channel-15
-    host->device framing is UNKNOWN and always refused.
+    library can never emit guessed bytes. Two verified host->device framings are
+    supported:
+      * channel 17  -> `03 <op> 00 <len> <payload>` (telemetry reconstruction)
+      * channel 15  -> the two-layer enco-link frame (see [build_enco_link]);
+        host->device is VERIFIED since EXP-0008/0009 (e.g. the ANC SET 0x0404).
     """
     entry = FRAMES_BY_NAME.get(name)
     if entry is None:
@@ -518,16 +559,31 @@ def encode_frame(name: str, payload: bytes = b"") -> bytes:
             "refusing to emit unverified/guessed bytes"
         )
     channel = entry.get("channel")
-    if channel != 17:
-        raise EncoderRefused(
-            f"no verified host->device framing for channel {channel}; refusing"
-        )
-    op = entry.get("op")
-    if not isinstance(op, int):
-        raise EncoderRefused(f"frame {name!r} has no concrete op; refusing")
-    if len(payload) > 0xFF:
-        raise EncoderRefused("payload too long for 1-byte length field")
-    return bytes([0x03, op, 0x00, len(payload)]) + bytes(payload)
+    # A frame's command byte may be under `op` (ch17 / legacy) or `cmd` (ch15).
+    cmd = entry.get("op")
+    if not isinstance(cmd, int):
+        cmd = entry.get("cmd")
+
+    if channel == 17:
+        if not isinstance(cmd, int):
+            raise EncoderRefused(f"frame {name!r} has no concrete op; refusing")
+        if len(payload) > 0xFF:
+            raise EncoderRefused("payload too long for 1-byte length field")
+        return bytes([0x03, cmd, 0x00, len(payload)]) + bytes(payload)
+
+    if channel == 15:
+        if entry.get("direction") not in ("host->device", "both"):
+            raise EncoderRefused(
+                f"frame {name!r} is {entry.get('direction')!r}, not a host->device "
+                "command; refusing to emit it"
+            )
+        if not isinstance(cmd, int):
+            raise EncoderRefused(f"frame {name!r} has no concrete cmd; refusing")
+        return build_enco_link(cmd, seq, payload)
+
+    raise EncoderRefused(
+        f"no verified host->device framing for channel {channel}; refusing"
+    )
 
 
 # ---------------------------------------------------------------------------

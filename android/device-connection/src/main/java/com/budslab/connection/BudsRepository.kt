@@ -4,6 +4,7 @@ import android.Manifest
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
 import androidx.annotation.RequiresPermission
+import com.budslab.protocol.EncoLinkReassembler
 import com.budslab.protocol.FrameParser
 import com.budslab.protocol.VendorChannel
 import com.budslab.protocol.toHex
@@ -40,6 +41,11 @@ class BudsRepository(
     private val connections = mutableListOf<RfcommConnection>()
     private val readJobs = mutableListOf<Job>()
 
+    // Persist across reads so an enco-link packet split over several socket
+    // reads (or fragmented by the device) is reassembled, not truncated
+    // (EXP-0010/0011). One reassembler per connection session.
+    private var encoReassembler = EncoLinkReassembler()
+
     /**
      * Connect to the bonded buds identified by [macAddress] and start reading.
      *
@@ -56,6 +62,7 @@ class BudsRepository(
         }
 
         holder.setConnection(ConnectionStatus.CONNECTING)
+        encoReassembler = EncoLinkReassembler()   // fresh buffer per session
         scope.launch {
             try {
                 val device: BluetoothDevice = currentAdapter.getRemoteDevice(macAddress)
@@ -96,10 +103,10 @@ class BudsRepository(
     /**
      * Route one raw inbound chunk to the right decoder.
      *
-     * Assumption (documented, not fabricated): each socket read delivers whole
-     * frame(s). Cross-read reassembly is a TODO pending a capture that shows the
-     * buds fragmenting a frame across reads; until then unparseable bytes are
-     * logged raw rather than guessed.
+     * The enco-link channel is fed through a persistent [EncoLinkReassembler]
+     * (EXP-0010/0011): the device sends frames whose two-byte LEB128 length and
+     * MTU-fragmentation span socket reads, so per-chunk parsing truncated them.
+     * Each call emits only the packets now complete; the partial tail is held.
      */
     private fun dispatch(channel: VendorChannel, chunk: ByteArray) {
         when (channel) {
@@ -113,11 +120,12 @@ class BudsRepository(
             }
 
             VendorChannel.ENCO_LINK -> {
-                val decoded = FrameParser.decodeEncoLink(chunk)
-                if (decoded.hasSync) {
-                    holder.onEncoLinkFrame(decoded, chunk.toHex())
+                val packets = encoReassembler.feed(chunk)
+                if (packets.isEmpty()) {
+                    // Not an error: bytes were buffered awaiting the rest of a frame.
+                    holder.logRaw(channel, chunk.toHex(), note = "buffered (awaiting full frame)")
                 } else {
-                    holder.logRaw(channel, chunk.toHex(), note = "no 0xAA sync")
+                    packets.forEach { holder.onEncoLinkPacket(it, chunk.toHex()) }
                 }
             }
 

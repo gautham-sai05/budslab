@@ -21,14 +21,16 @@ enum class VendorChannel(
     val description: String,
 ) {
     /**
-     * "enco link" — reports connected-device / multipoint state (the other
-     * paired hosts). Framing: [FrameParser.decodeEncoLink].
+     * "enco link" — the vendor control plane. Carries the connected-device /
+     * multipoint push (cmd 0x0204) and all GET/SET/notify commands. Framing:
+     * two-layer enco-link, decoded by [EncoLinkReassembler] (stateful: handles
+     * multi-byte LEB128 length and MTU fragmentation).
      */
     ENCO_LINK(
         serviceName = "enco link",
         uuid = "0000079a-d102-11e1-9b23-00025b00a5a5",
         rfcommChannel = 15,
-        description = "Connected-device / multipoint state",
+        description = "Vendor control plane (multipoint push + commands)",
     ),
 
     /**

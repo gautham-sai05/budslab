@@ -197,4 +197,29 @@ class FrameParserTest {
         assertFalse(p.valid)
         assertTrue(p.note.contains("header"))
     }
+
+    @Test
+    fun `buildEncoLink produces the verified ANC SET and round-trips`() {
+        // EXP-0009 ANC SET 0x0404, payload [01,01,mode]; must match the wire bytes.
+        val frame = EncoLinkReassembler.buildEncoLink(0x0404, seq = 1, payload = bytes(0x01, 0x01, 0x02))
+        assertEquals("aa 0a 00 00 04 04 01 03 00 01 01 02", frame.toHex())
+        val p = EncoLinkReassembler.parse(frame).single()
+        assertTrue(p.valid)
+        assertEquals(0x0404, p.cmd)
+        assertEquals(1, p.seq)
+        assertArrayEquals(bytes(0x01, 0x01, 0x02), p.payload)
+    }
+
+    @Test
+    fun `buildEncoLink encodes a two-byte LEB128 length for large payloads`() {
+        val payload = ByteArray(200) { 0 }
+        val frame = EncoLinkReassembler.buildEncoLink(0x010C, seq = 5, payload = payload)
+        // body = 2 (ctrl+rsvd) + 5 (packet header) + 200 = 207 -> LEB128 cf 01
+        assertEquals(0xAA, frame[0].toInt() and 0xFF)
+        assertEquals(0xcf, frame[1].toInt() and 0xFF)
+        assertEquals(0x01, frame[2].toInt() and 0xFF)
+        val p = EncoLinkReassembler.parse(frame).single()
+        assertEquals(0x010C, p.cmd)
+        assertEquals(200, p.plen)
+    }
 }

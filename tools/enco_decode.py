@@ -11,21 +11,25 @@ import sys
 def hexs(b): return b.hex(" ")
 
 def decode_ch15(frame: bytes) -> dict:
-    """'enco link' — observed framing: aa <len> 00 00 04 02 <seq> <body...>.
-    <len> = number of bytes after the aa/len pair. Byte 6 increments per push
-    (a sequence counter). Body carries the connected-host descriptor(s)."""
-    out = {"channel": 15, "service": "enco link", "raw": hexs(frame)}
-    if not frame or frame[0] != 0xAA:
-        out["note"] = "no 0xAA sync; unknown framing"; return out
-    out["sync"] = "0xAA"
-    out["len_field"] = frame[1]
-    out["len_consistent"] = (len(frame) == 2 + frame[1])
-    out["header_bytes"] = hexs(frame[2:7])
-    out["seq_counter?"] = frame[6]
-    # scan for the two ascii runs and the embedded MAC
-    body = frame[7:]
-    out["body"] = hexs(body)
-    return out
+    """'enco link' — the two-layer framing (EXP-0010/0011). This is a thin
+    wrapper over the authoritative protocol/codec.EncoLinkReassembler so there
+    is exactly ONE enco-link parser in the project. The pre-EXP-0010 "fixed
+    header aa <len> 00 00 04 02 <seq>" reading is gone: `04 02` was command
+    0x0204, not a header."""
+    import os
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                    "..", "protocol"))
+    from codec import parse_enco_link
+    pkts = parse_enco_link(frame)
+    return {
+        "channel": 15, "service": "enco link", "raw": hexs(frame),
+        "packets": [
+            {"cmd": f"0x{p.cmd:04x}", "is_response": p.is_response,
+             "seq": p.seq, "plen": p.plen, "fragments": p.fragments,
+             "valid": p.valid, "note": p.note, "payload": hexs(p.payload)}
+            for p in pkts
+        ],
+    }
 
 def decode_ch17(stream: bytes) -> list:
     """'RFCOMM COM' — observed framing: 03 <op> 00 <len> <payload[len]> ...,

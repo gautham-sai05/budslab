@@ -62,17 +62,13 @@ sealed interface TelemetryFrame {
 }
 
 /**
- * The decoded channel 15 ("enco link") envelope.
- *
- * Observed framing: `AA <len> 00 00 04 02 <seq> <body...>` where `<len>` counts
- * the bytes after the AA/len pair.
- *
- * Confidence of the ENVELOPE (sync, length, header bytes, seq): VERIFIED.
- * The body is KNOWN to carry an ASCII host name, an embedded 6-byte little-endian
- * MAC and a second ASCII device name — but the exact field OFFSETS are NOT yet
- * verified. We therefore expose the raw body plus a best-effort, clearly-labelled
- * ASCII extraction, and never fabricate positions.
+ * LEGACY channel-15 envelope (pre-EXP-0010 model). Superseded by
+ * [EncoLinkPacket] + [EncoLinkReassembler], which the live path uses. This type
+ * modelled `AA <len> 00 00 04 02 <seq> <body>` as a fixed header — but `04 02`
+ * is command 0x0204, not a header, and it did no LEB128 or fragment handling.
+ * Kept only for the existing single-frame unit test; do not add new callers.
  */
+@Deprecated("Use EncoLinkPacket + EncoLinkReassembler")
 data class EncoLinkFrame(
     val hasSync: Boolean,
     val lengthField: Int,

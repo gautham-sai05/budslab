@@ -117,15 +117,26 @@ def test_encoder_refuses_unverified_frame():
         raise AssertionError("encoder emitted bytes for an unverified frame")
 
 
-def test_encoder_refuses_unknown_channel15_host_direction():
-    # connected_hosts is verified device->host, but host->device framing is
-    # UNKNOWN; the encoder must refuse rather than fabricate it.
+def test_encoder_refuses_a_device_to_host_push():
+    # connected_hosts (cmd 0x0204) is a verified DEVICE->HOST push, not a
+    # command we send; the encoder must refuse to emit it as a host->device frame.
     try:
         encode_frame("connected_hosts")
     except EncoderRefused:
         pass
     else:
-        raise AssertionError("encoder fabricated a channel-15 host->device frame")
+        raise AssertionError("encoder emitted a device->host push as a command")
+
+
+def test_encoder_builds_verified_ch15_anc_set_and_roundtrips():
+    # anc_set (ch15 SET 0x0404) is VERIFIED host->device (EXP-0009); the encoder
+    # must now build it and it must round-trip through the decoder.
+    assert FRAMES_BY_NAME["anc_set"]["confidence"] == "verified"
+    frame = encode_frame("anc_set", bytes([0x01, 0x01, 0x02]), seq=1)
+    assert frame.hex(" ") == "aa 0a 00 00 04 04 01 03 00 01 01 02"
+    p = parse_enco_link(frame)[0]
+    assert p.valid and p.cmd == 0x0404 and p.seq == 1
+    assert p.payload == bytes([0x01, 0x01, 0x02])
 
 
 def test_registry_transport_and_todo_stubs_present():

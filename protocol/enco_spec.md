@@ -48,10 +48,11 @@ This explains why passive listening (EXP-0005) saw only a greeting: no subscribe
 ## Opcodes — IMPLEMENTABLE unless marked (not yet replayed on device)
 | Op | Dir | Meaning | Payload | Source |
 |---|---|---|---|---|
-| 0x0100 | GET | earphone identity | — | Melody PollCommandManager |
-| 0x0200 | GET | notification capability | — | Melody NotificationCommandManager |
-| 0x0205 | SET | register notifications | `[count, ids…]` | Melody |
-| 0x010C | GET | noise-cancellation mode | — | Melody |
+| 0x0100 | GET | earphone identity | — | **VERIFIED round-trip, EXP-0008** |
+| 0x0200 | GET | notification capability | — | **VERIFIED, EXP-0008** (reply ids {01,02,03,04,08,0b,f1,f2,f3}) |
+| 0x0205 | SET | register notifications | `[count, ids…]` | **VERIFIED ack 0x8205, EXP-0009** |
+| 0x010C | GET | noise-cancellation info | — | **VERIFIED, EXP-0008** (static field, NOT live mode) |
+| 0x011E | GET | hearing-enhancement / ear-scan data | — | **VERIFIED framing, EXP-0011** (reply 0x811E, 176-byte block; semantics EXPERIMENTAL) |
 | 0x0404 | SET | noise-cancellation mode | `[0x01, 0x01, mode]` mode: **01 Off / 02 ANC / 04 Transparency / 08 Adaptive** | **VERIFIED by ear, EXP-0009** |
 | 0x0412 | SET | personalized ANC | `[ctrl]` | Melody |
 | 0x0415 | SET | ear-scan data | blob | Melody |

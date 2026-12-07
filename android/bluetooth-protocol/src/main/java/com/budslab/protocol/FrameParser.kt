@@ -98,7 +98,7 @@ object FrameParser {
     }
 
     /** Printable-ASCII runs (0x20..0x7E) of at least [MIN_ASCII_RUN] bytes. */
-    internal fun extractAsciiRuns(bytes: ByteArray): List<String> {
+    fun extractAsciiRuns(bytes: ByteArray): List<String> {
         val runs = mutableListOf<String>()
         val current = StringBuilder()
         fun flush() {
@@ -255,5 +255,36 @@ class EncoLinkReassembler {
 
         /** One-shot parse of a complete buffer (no cross-read state). */
         fun parse(buf: ByteArray): List<EncoLinkPacket> = EncoLinkReassembler().feed(buf)
+
+        /** Unsigned LEB128 encode (mirror of [readLeb128]). */
+        internal fun encodeLeb128(value: Int): ByteArray {
+            val out = mutableListOf<Byte>()
+            var n = value
+            while (true) {
+                val b = n and 0x7F
+                n = n ushr 7
+                out += (b or if (n != 0) 0x80 else 0).toByte()
+                if (n == 0) break
+            }
+            return out.toByteArray()
+        }
+
+        /**
+         * Build one single (unfragmented) enco-link frame for channel 15.
+         * This is the VERIFIED host->device framing (EXP-0008/0009): the device
+         * accepted frames of exactly this shape and answered correctly.
+         * Round-trips with [EncoLinkReassembler].
+         */
+        fun buildEncoLink(cmd: Int, seq: Int, payload: ByteArray = ByteArray(0)): ByteArray {
+            require(cmd in 0..0xFFFF) { "cmd out of u16 range" }
+            require(payload.size <= 0xFFFF) { "payload too long for u16 length" }
+            val packet = byteArrayOf(
+                (cmd and 0xFF).toByte(), ((cmd ushr 8) and 0xFF).toByte(),
+                (seq and 0xFF).toByte(),
+                (payload.size and 0xFF).toByte(), ((payload.size ushr 8) and 0xFF).toByte(),
+            ) + payload
+            val body = byteArrayOf(0x00, 0x00) + packet   // control=0, reserved=0
+            return byteArrayOf(SYNC.toByte()) + encodeLeb128(body.size) + body
+        }
     }
 }

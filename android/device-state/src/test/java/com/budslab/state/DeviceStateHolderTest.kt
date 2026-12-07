@@ -1,8 +1,10 @@
 package com.budslab.state
 
+import com.budslab.protocol.EncoLinkReassembler
 import com.budslab.protocol.TelemetryFrame
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DeviceStateHolderTest {
@@ -40,5 +42,28 @@ class DeviceStateHolderTest {
         val h = DeviceStateHolder(clock = { 0L }, maxLogEntries = 3)
         repeat(5) { h.onTelemetryFrame(TelemetryFrame.Unknown(0x01, byteArrayOf())) }
         assertEquals(3, h.state.value.frameLog.size)
+    }
+
+    @Test
+    fun `multipoint push populates paired hosts from payload ascii`() {
+        val h = holder()
+        // cmd 0x0204 payload: sub-op 06, count 02, then a name run.
+        val payload = byteArrayOf(0x06, 0x02) +
+            "Nord".toByteArray(Charsets.US_ASCII) + byteArrayOf(0x00)
+        val frame = EncoLinkReassembler.buildEncoLink(0x0204, seq = 1, payload = payload)
+        val packet = EncoLinkReassembler.parse(frame).single()
+        h.onEncoLinkPacket(packet, frame.joinToString(" ") { "%02x".format(it) })
+        assertTrue(h.state.value.pairedHosts.any { it.name == "Nord" })
+    }
+
+    @Test
+    fun `non-multipoint enco command does not fabricate hosts`() {
+        val h = holder()
+        // A GET response (cmd 0x8100) must not populate the paired-host list.
+        val frame = EncoLinkReassembler.buildEncoLink(0x8100, seq = 1, payload = byteArrayOf(0x00))
+        val packet = EncoLinkReassembler.parse(frame).single()
+        h.onEncoLinkPacket(packet, "aa")
+        assertTrue(h.state.value.pairedHosts.isEmpty())
+        assertEquals(1, h.state.value.frameLog.size)
     }
 }

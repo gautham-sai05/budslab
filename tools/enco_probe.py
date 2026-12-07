@@ -19,21 +19,11 @@ import argparse, os, select, socket, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "protocol"))
 from sdp_browse import bt_connect
-from codec import EncoLinkReassembler  # authoritative link parser (LEB128 + reassembly)
-
-def leb128(n: int) -> bytes:
-    out = bytearray()
-    while True:
-        b = n & 0x7F; n >>= 7
-        out.append(b | (0x80 if n else 0))
-        if not n: break
-    return bytes(out)
+# authoritative link parser + builder (multi-byte LEB128 + reassembly)
+from codec import EncoLinkReassembler, build_enco_link
 
 def build(cmd: int, seq: int, payload: bytes = b"") -> bytes:
-    packet = bytes([cmd & 0xFF, (cmd >> 8) & 0xFF, seq & 0xFF,
-                    len(payload) & 0xFF, (len(payload) >> 8) & 0xFF]) + payload
-    body = bytes([0x00, 0x00]) + packet          # control=0, reserved=0, then packet
-    return b"\xAA" + leb128(len(body)) + body
+    return build_enco_link(cmd, seq, payload)
 
 def fmt(pkt) -> dict:
     """Render an EncoLinkPacket from the authoritative reassembler for logging."""
@@ -61,7 +51,7 @@ def main() -> int:
             op_s, pl_s = tok.split(":", 1)
             ops.append((int(op_s, 16), bytes(int(x, 16) for x in pl_s.split(","))))
         else:
-            ops.append((int(op_s if False else tok, 16), None))
+            ops.append((int(tok, 16), None))
     for op, _pl in ops:
         if (op & 0x7F00) == 0x0400 and not a.allow_set:
             print(f"[!] {op:#06x} is a SET opcode; pass --allow-set to send it", file=sys.stderr)

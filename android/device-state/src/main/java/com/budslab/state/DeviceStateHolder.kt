@@ -1,6 +1,8 @@
 package com.budslab.state
 
 import com.budslab.protocol.EncoLinkFrame
+import com.budslab.protocol.EncoLinkPacket
+import com.budslab.protocol.FrameParser
 import com.budslab.protocol.TelemetryFrame
 import com.budslab.protocol.VendorChannel
 import com.budslab.protocol.toHex
@@ -69,10 +71,41 @@ class DeviceStateHolder(
     }
 
     /**
-     * Apply one decoded channel-15 "enco link" frame. The envelope is verified;
-     * host identities are populated only from best-effort ASCII candidates and
-     * marked as such (no fabricated MAC offsets).
+     * Apply one reassembled channel-15 enco-link packet (the two-layer model,
+     * EXP-0010/0011). Only the multipoint-status push (cmd 0x0204) updates the
+     * paired-host list, and only from best-effort ASCII name runs in its payload
+     * (field offsets are still EXPERIMENTAL, so no MACs are fabricated). All
+     * other commands, and any invalid packet, update nothing but the raw log.
      */
+    fun onEncoLinkPacket(packet: EncoLinkPacket, rawHex: String) {
+        if (!packet.valid) {
+            logRaw(VendorChannel.ENCO_LINK, rawHex, note = "invalid enco-link packet: ${packet.note}")
+            return
+        }
+        val isMultipoint = packet.cmd == 0x0204
+        val hosts = if (isMultipoint) {
+            FrameParser.extractAsciiRuns(packet.payload).map { PairedHost(name = it) }
+        } else {
+            emptyList()
+        }
+        val note = buildString {
+            append("cmd=0x%04x seq=%d".format(packet.cmd, packet.seq))
+            if (packet.isResponse) append(" (response)")
+            if (packet.fragments > 1) append(" frags=${packet.fragments}")
+            if (hosts.isNotEmpty()) append(" hosts=${hosts.map { it.name }}")
+        }
+        _state.update { current ->
+            val next = if (isMultipoint) current.copy(pairedHosts = hosts) else current
+            next.appendLog(VendorChannel.ENCO_LINK, rawHex, note)
+        }
+    }
+
+    /**
+     * Legacy single-frame envelope path (pre-EXP-0010 model). Retained for the
+     * [EncoLinkFrame] unit test; the live repository now uses [onEncoLinkPacket]
+     * via [FrameParser.EncoLinkReassembler]. Do not add new callers.
+     */
+    @Deprecated("Use onEncoLinkPacket with EncoLinkReassembler", ReplaceWith("onEncoLinkPacket"))
     fun onEncoLinkFrame(frame: EncoLinkFrame, rawHex: String) {
         val hosts = frame.asciiCandidates.map { PairedHost(name = it) }
         val note = buildString {
