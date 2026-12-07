@@ -16,8 +16,25 @@ transparency and diagnostics than the stock companion app.
    for Buds 4, never confirmations. Label them `THEORETICAL (cross-model)` until captured.
 5. **No fake UI.** The app must never render a control that is not backed by a verified
    device interface. Unsupported features show an explicit "not supported / unverified" state.
-6. **Device safety first.** No firmware flashing, no partition writes, no factory reset
-   without explicit written user approval in-conversation. Understand recovery before writing.
+6. **Device safety first — testing posture (updated 2026-12-08, owner-authorized).**
+   The owner has given standing authorization to test anything on their own phone (CPH2707)
+   and Buds 4 "that can be done." Testing is therefore gated by *reversibility and damage
+   risk*, not by a blanket write ban:
+   - **Freely allowed (no per-action approval):** all read-only probing (GET sweeps, event
+     subscription, passive capture, channel observation); VERIFIED writes (e.g. ANC SET 0x0404);
+     reversible host-side actions (unbond/re-pair, HCI snoop toggle); phone-side ADB inspection;
+     and capturing the stock app over HCI snoop to learn opcodes.
+   - **Allowed, but only as a bounded single deliberate probe with a written hypothesis +
+     recovery step** (per `docs/SECURITY_TESTING_METHODOLOGY.md` gate): sending a *specific*
+     not-yet-verified vendor command whose effect is predicted and reasoned-reversible. Record
+     it in `EXPERIMENT_LOG.md`. This is how unknown SET opcodes get promoted — one at a time,
+     watched, restored — NOT by guessing.
+   - **Still never (irreversible / brick risk, regardless of authorization):** firmware
+     flashing/patching/partition writes/bootloader changes; disabling firmware protections;
+     and open-ended / automated *fuzzing* of unknown opcodes ("spray writes to see what breaks").
+     These can permanently destroy the hardware and no re-pair recovers them.
+   Understand and have the recovery step ready before any write. Stop on instability/overheat/
+   repeated disconnects.
 7. **Privacy.** Raw HCI snoop logs contain all Bluetooth traffic including personal data.
    Never commit `captures/raw/`. Only sanitised captures reviewed by hand go to `captures/public/`.
    Never commit APKs, firmware blobs, tokens, or decompiled proprietary source.
