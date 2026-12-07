@@ -1,0 +1,286 @@
+#!/usr/bin/env python3
+"""Unprivileged Bluetooth Classic SDP browser.
+
+Speaks SDP directly over L2CAP PSM 0x0001 so it needs no root and no
+bluez-deprecated-tools (sdptool was dropped from bluez-utils 5.8x).
+
+Why this exists: the OnePlus Buds 4 SDP record advertises vendor-specific
+UUIDs. Knowing the UUID is not enough to talk to the device -- we need the
+RFCOMM server channel each vendor service listens on, which lives in the
+ProtocolDescriptorList (attribute 0x0004) of that service record. This tool
+extracts it.
+
+Usage:
+    python3 tools/sdp_browse.py 88:92:CC:EF:90:33
+    python3 tools/sdp_browse.py 88:92:CC:EF:90:33 --json out.json
+
+The device must be powered on and in range (buds out of the case).
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import socket
+import struct
+import sys
+import uuid as _uuid
+
+SDP_PSM = 0x0001
+
+SDP_SERVICE_SEARCH_ATTR_REQ = 0x06
+SDP_SERVICE_SEARCH_ATTR_RSP = 0x07
+SDP_ERROR_RSP = 0x01
+
+PUBLIC_BROWSE_ROOT = 0x1002
+
+BT_BASE = _uuid.UUID("00000000-0000-1000-8000-00805f9b34fb")
+
+# Data element type codes (Bluetooth Core, Vol 3 Part B, 3.3)
+T_NIL, T_UINT, T_SINT, T_UUID, T_STR, T_BOOL, T_SEQ, T_ALT, T_URL = range(9)
+
+ATTR_NAMES = {
+    0x0000: "ServiceRecordHandle",
+    0x0001: "ServiceClassIDList",
+    0x0002: "ServiceRecordState",
+    0x0003: "ServiceID",
+    0x0004: "ProtocolDescriptorList",
+    0x0005: "BrowseGroupList",
+    0x0006: "LanguageBaseAttributeIDList",
+    0x0007: "ServiceInfoTimeToLive",
+    0x0008: "ServiceAvailability",
+    0x0009: "BluetoothProfileDescriptorList",
+    0x000A: "DocumentationURL",
+    0x000B: "ClientExecutableURL",
+    0x000C: "IconURL",
+    0x000D: "AdditionalProtocolDescriptorLists",
+    0x0100: "ServiceName",
+    0x0101: "ServiceDescription",
+    0x0102: "ProviderName",
+}
+
+PROTO_NAMES = {0x0001: "SDP", 0x0003: "RFCOMM", 0x0008: "OBEX", 0x0100: "L2CAP", 0x0019: "AVCTP", 0x0017: "AVDTP"}
+
+
+# --------------------------------------------------------------------------
+# Data element encoding
+# --------------------------------------------------------------------------
+def _de(type_code: int, size_index: int, body: bytes) -> bytes:
+    return bytes([(type_code << 3) | size_index]) + body
+
+
+def de_uuid16(v: int) -> bytes:
+    return _de(T_UUID, 1, struct.pack(">H", v))
+
+
+def de_uuid128(u: _uuid.UUID) -> bytes:
+    return _de(T_UUID, 4, u.bytes)
+
+
+def de_uint32(v: int) -> bytes:
+    return _de(T_UINT, 2, struct.pack(">I", v))
+
+
+def de_seq(payload: bytes) -> bytes:
+    if len(payload) <= 0xFF:
+        return _de(T_SEQ, 5, bytes([len(payload)]) + payload)
+    return _de(T_SEQ, 6, struct.pack(">H", len(payload)) + payload)
+
+
+# --------------------------------------------------------------------------
+# Data element decoding (Bluetooth Core Vol 3 Part B, 3.3)
+# --------------------------------------------------------------------------
+def parse_de(buf: bytes, off: int = 0):
+    hdr = buf[off]
+    off += 1
+    type_code, size_index = hdr >> 3, hdr & 0x07
+    if size_index == 0:
+        length = 0 if type_code == T_NIL else 1
+    elif size_index == 1:
+        length = 2
+    elif size_index == 2:
+        length = 4
+    elif size_index == 3:
+        length = 8
+    elif size_index == 4:
+        length = 16
+    elif size_index == 5:
+        length = buf[off]; off += 1
+    elif size_index == 6:
+        length = struct.unpack_from(">H", buf, off)[0]; off += 2
+    else:
+        length = struct.unpack_from(">I", buf, off)[0]; off += 4
+
+    body = buf[off: off + length]
+    off += length
+
+    if type_code == T_NIL:
+        return None, off
+    if type_code == T_UINT:
+        return int.from_bytes(body, "big"), off
+    if type_code == T_SINT:
+        return int.from_bytes(body, "big", signed=True), off
+    if type_code == T_UUID:
+        if length in (2, 4):
+            return _uuid.UUID(int=(int.from_bytes(body, "big") << 96) | BT_BASE.int), off
+        return _uuid.UUID(bytes=body), off
+    if type_code == T_STR:
+        return body.decode("utf-8", "replace"), off
+    if type_code == T_URL:
+        return body.decode("ascii", "replace"), off
+    if type_code == T_BOOL:
+        return bool(body[0]) if body else False, off
+    if type_code in (T_SEQ, T_ALT):
+        items, inner = [], 0
+        while inner < len(body):
+            val, inner = parse_de(body, inner)
+            items.append(val)
+        return items, off
+    return body, off
+
+
+# --------------------------------------------------------------------------
+def sdp_query(addr: str, search_uuid: int = PUBLIC_BROWSE_ROOT, timeout: float = 15.0) -> list:
+    """ServiceSearchAttributeRequest for all attributes of all services."""
+    sock = socket.socket(socket.AF_BLUETOOTH, socket.SOCK_SEQPACKET, socket.BTPROTO_L2CAP)
+    sock.settimeout(timeout)
+    sock.connect((addr, SDP_PSM))
+
+    attr_lists = []
+    cont = b"\x00"
+    txn = 1
+    raw_chunks = []
+    try:
+        while True:
+            params = (
+                de_seq(de_uuid16(search_uuid))      # ServiceSearchPattern
+                + struct.pack(">H", 0xFFFF)          # MaximumAttributeByteCount
+                + de_seq(de_uint32(0x0000FFFF))      # AttributeIDList: all
+                + cont
+            )
+            pdu = struct.pack(">BHH", SDP_SERVICE_SEARCH_ATTR_REQ, txn, len(params)) + params
+            sock.send(pdu)
+            resp = sock.recv(65535)
+            if len(resp) < 5:
+                raise RuntimeError("short SDP response")
+            pdu_id, rtxn, plen = struct.unpack_from(">BHH", resp, 0)
+            body = resp[5:5 + plen]
+            if pdu_id == SDP_ERROR_RSP:
+                raise RuntimeError(f"SDP error response: {body.hex()}")
+            if pdu_id != SDP_SERVICE_SEARCH_ATTR_RSP:
+                raise RuntimeError(f"unexpected SDP PDU 0x{pdu_id:02x}")
+
+            count = struct.unpack_from(">H", body, 0)[0]
+            chunk = body[2:2 + count]
+            raw_chunks.append(chunk)
+            cont_len = body[2 + count]
+            cont = bytes([cont_len]) + body[3 + count: 3 + count + cont_len]
+            txn += 1
+            if cont_len == 0:
+                break
+    finally:
+        sock.close()
+
+    full = b"".join(raw_chunks)
+    records, off = parse_de(full, 0)
+    return records if isinstance(records, list) else [records]
+
+
+def decode_record(rec: list) -> dict:
+    """rec is a flat [attr_id, value, attr_id, value, ...] list."""
+    out = {}
+    for i in range(0, len(rec) - 1, 2):
+        aid, val = rec[i], rec[i + 1]
+        if not isinstance(aid, int):
+            continue
+        out[aid] = val
+    return out
+
+
+def describe(rec: dict) -> dict:
+    info = {"attributes": {}}
+    for aid, val in rec.items():
+        info["attributes"][f"0x{aid:04x} {ATTR_NAMES.get(aid, '')}".strip()] = _jsonable(val)
+
+    classes = rec.get(0x0001) or []
+    info["service_classes"] = [str(c) for c in classes if isinstance(c, _uuid.UUID)]
+    info["service_name"] = rec.get(0x0100)
+
+    # ProtocolDescriptorList -> RFCOMM channel / L2CAP PSM
+    rfcomm, psm, stack = None, None, []
+    pdl = rec.get(0x0004)
+    if isinstance(pdl, list):
+        for layer in pdl:
+            if not isinstance(layer, list) or not layer:
+                continue
+            proto = layer[0]
+            if not isinstance(proto, _uuid.UUID):
+                continue
+            pid = (proto.int >> 96) & 0xFFFFFFFF
+            stack.append(PROTO_NAMES.get(pid, f"0x{pid:04x}"))
+            if pid == 0x0003 and len(layer) > 1 and isinstance(layer[1], int):
+                rfcomm = layer[1]
+            if pid == 0x0100 and len(layer) > 1 and isinstance(layer[1], int):
+                psm = layer[1]
+    info["protocol_stack"] = stack
+    info["rfcomm_channel"] = rfcomm
+    info["l2cap_psm"] = psm
+    return info
+
+
+def _jsonable(v):
+    if isinstance(v, _uuid.UUID):
+        return str(v)
+    if isinstance(v, bytes):
+        return v.hex()
+    if isinstance(v, list):
+        return [_jsonable(x) for x in v]
+    return v
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("address", help="Bluetooth MAC of the target device")
+    ap.add_argument("--json", metavar="PATH", help="also write raw decoded records as JSON")
+    ap.add_argument("--timeout", type=float, default=15.0)
+    args = ap.parse_args()
+
+    try:
+        records = sdp_query(args.address, timeout=args.timeout)
+    except OSError as e:
+        print(f"[!] could not reach {args.address}: {e}", file=sys.stderr)
+        print("    The device must be powered on and in range.", file=sys.stderr)
+        print("    For earbuds: take them OUT of the charging case.", file=sys.stderr)
+        return 1
+    except Exception as e:  # noqa: BLE001
+        print(f"[!] SDP query failed: {e}", file=sys.stderr)
+        return 1
+
+    decoded = []
+    print(f"SDP records from {args.address}: {len(records)}\n")
+    for n, rec in enumerate(records):
+        if not isinstance(rec, list):
+            continue
+        d = describe(decode_record(rec))
+        decoded.append(d)
+        print(f"--- record {n} ---")
+        if d["service_name"]:
+            print(f"  ServiceName      : {d['service_name']}")
+        for c in d["service_classes"]:
+            print(f"  ServiceClass     : {c}")
+        if d["protocol_stack"]:
+            print(f"  ProtocolStack    : {' / '.join(d['protocol_stack'])}")
+        if d["rfcomm_channel"] is not None:
+            print(f"  >>> RFCOMM CHANNEL: {d['rfcomm_channel']}")
+        if d["l2cap_psm"] is not None:
+            print(f"  L2CAP PSM        : {d['l2cap_psm']}")
+        print()
+
+    if args.json:
+        with open(args.json, "w") as fh:
+            json.dump(decoded, fh, indent=2)
+        print(f"[+] wrote {args.json}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

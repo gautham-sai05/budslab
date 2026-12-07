@@ -1,0 +1,33 @@
+# Build
+android/**/build/
+android/.gradle/
+*.apk
+*.aab
+*.iml
+local.properties
+
+# Decompiled / proprietary artefacts — NEVER commit
+research/decompiled/
+research/apk/
+firmware/blobs/
+*.dex
+*.odex
+*.vdex
+
+# Private captures: raw HCI logs may contain personal data.
+# Only sanitised, reviewed captures under captures/public/ are committed.
+captures/raw/
+captures/private/
+*.cfa
+btsnoop_hci.log
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Secrets
+*.token
+.env
+secrets*
