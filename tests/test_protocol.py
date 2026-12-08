@@ -122,7 +122,7 @@ def test_encoder_refuses_unverified_frame():
 def test_encoder_refuses_implementable_mined_opcodes():
     # EXP-0012 mined opcodes are IMPLEMENTABLE (recovered from the app) but NOT
     # verified on the wire -> the encoder must still refuse to emit them.
-    for name in ("eq_mode", "eq_custom", "game_mode", "find_mode", "spatial_audio_set",
+    for name in ("eq_custom", "game_mode", "find_mode", "spatial_audio_set",
                  "key_functions_set", "key_functions_get"):
         entry = FRAMES_BY_NAME[name]
         assert entry["confidence"] == "implementable"
@@ -166,9 +166,11 @@ def test_registry_transport_and_todo_stubs_present():
         assert FRAMES_BY_NAME[name].get("capture_ref") is not None
         assert isinstance(FRAMES_BY_NAME[name]["cmd"], int)
     # SET-side mined opcodes stay implementable (not yet verified) with a known cmd.
-    for name in ("eq_mode", "game_mode", "spatial_audio_set", "key_functions_set"):
+    for name in ("game_mode", "spatial_audio_set", "key_functions_set"):
         assert FRAMES_BY_NAME[name]["confidence"] == "implementable"
         assert FRAMES_BY_NAME[name].get("capture_ref") is None
+    # eq_mode was promoted to verified on the wire (EXP-0017)
+    assert FRAMES_BY_NAME["eq_mode"]["confidence"] == "verified"
 
 
 # ---------------------------------------------------------------------------

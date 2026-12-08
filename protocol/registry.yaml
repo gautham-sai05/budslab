@@ -234,10 +234,12 @@ frames:
     direction: host->device
     cmd: 0x0406
     response_cmd: 0x8406
-    confidence: implementable
-    capture_ref: null
-    source: decompiled Melody dispatch (setEqMode); interface fact only
-    todo: "Capture an EQ preset change over HCI snoop to confirm payload (preset index encoding), then one watched replay."
+    confidence: verified              # EXP-0017: set+ack+readback+restore from unbonded host
+    capture_ref: captures/raw/setprobe_2026-12-08.bin
+    payload: "[modeType u8, 0x01]  -- mode-type FIRST (NOT the ANC-style [0x01,0x01,value] envelope). '04 01' sets modeType 4."
+    response: "ack 0x8406 [status]; 0x00=ok. Readback via eq_mode_get 0x010F = [status, modeType]. EQ-change also pushes a 0x0504 notify."
+    note: "modeType -> preset-name mapping NOT decoded (labels live in UI resources). Verified: set changes state, acked, restored."
+    source: "setEqMode; VERIFIED-on-wire EXP-0017."
 
   - channel: 15
     name: eq_custom

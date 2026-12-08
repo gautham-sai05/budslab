@@ -569,3 +569,34 @@ anyone can re-run it. No entry may assert a result the stored data does not show
 - **Confidence:** unbonded access CONFIRMED; the ~12 decoded GET structures VERIFIED-on-wire; 0x05xx group
   and JSON-notify CONFIRMED-observed (meanings UNKNOWN). **Raw capture gitignored** (peer MAC/name + hearing
   values = PII; never committed). No SET/OTA/firmware; only read-only GETs; fully reversible.
+
+---
+
+## EXP-0017 — Watched reversible SET campaign: unauthenticated WRITE confirmed; ANC/EQ SET verified
+- **Date:** 2026-12-08. Operator: Agent 0, owner full consent for reversible tests. Each SET was a
+  bounded, watched probe with a written restore step (CLAUDE.md rule 6). From the **unbonded** workstation
+  socket (VR-0001). No firmware, no fuzzing.
+- **Unauthenticated WRITE confirmed (the strong PoC):** from a host with `Paired: no`, an ANC SET
+  (`0x0404 [01,01,01]`) was **accepted** — the buds returned ACK `0x8404=00` (success), pushed a
+  state-change notify `0x0204 [03,01,01,08,00]` (eventId 0x03 = noise-mode), and the readback `0x810C`
+  changed from `00 01 01 10 00` to `00 01 01 08 00`. So an unpaired device in range can not only READ but
+  **CHANGE device state**. Restored cleanly: SET `0x0404 [01,01,10]` → readback back to `…10 00`.
+- **ANC SET 0x0404 VERIFIED on the wire** (ACK + observable state change + notify + clean restore). Value
+  semantics: setting value `0x01` resulted in state `0x08`; `0x10` = NORMAL (stable). The set-value →
+  resulting-state mapping is NOT a direct echo (level/mode interaction) — recorded as observed, not
+  over-interpreted. The `0x810C` readback shape is `[status, 0x01(MODE subType), 0x01(len), value, 0x00]`.
+- **EQ SET 0x0406 VERIFIED + payload structure CORRECTED.** Initial probe assumed the ANC-style
+  `[0x01,0x01,value]` envelope; the device set its EQ mode-type from **byte[1]** (always 0x01 in those
+  frames), so EQ went to mode 1 regardless — and the naive restore left it wrong. The restore probe found
+  the real structure: **`0x0406` payload = `[modeType, 0x01]`** (mode-type FIRST). `04 01` set mode-type 4;
+  readback `0x810F` returned to the owner's original `00 04`. **EQ fully restored.** Lesson logged: not all
+  SETs share one envelope — ANC is `[0x01,0x01,value]`, EQ is `[modeType,0x01]`; verify structure per
+  opcode, and the "watched + restore" discipline is what caught and fixed the drift.
+- **Change-notify groups observed:** `0x0204 [eventId,...]` (noise-mode change pushed eventId 0x03);
+  **group `0x0504`** pushed on EQ change (payload `01`) — concrete use of the new `0x05xx` group
+  (EXP-0016). `0x0500/0x0501` also re-observed.
+- **Reachability note:** the unbonded page-accept is **intermittent** (classic BT page-scan windows);
+  connects sometimes return `EHOSTDOWN` and succeed on retry within a few seconds. Both devices left in
+  their original state (ANC NORMAL/0x10, EQ modeType 0x04).
+- **Confidence:** unauthenticated WRITE CONFIRMED; ANC-SET and EQ-SET VERIFIED-on-wire; EQ payload
+  structure `[modeType,0x01]` VERIFIED. Raw `captures/raw/setprobe_2026-12-08_*.bin` (gitignored).
