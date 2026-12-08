@@ -80,16 +80,26 @@ transparency and diagnostics than the stock companion app.
   raw data path, reproduction steps, confidence.
 
 ## Current status
-Phases 0-1 done; Phase 2-3 underway. ADB live (Nord 5, serial 3C159J001X200000). Protocol
-transport + framing VERIFIED; ANC 0x0404 VERIFIED (only verified command). Melody APK decompiled;
-protocol lib + registry + 24 passing tests; Android scaffold; research docs.
+Phases 0-3 done; Phase 4+ (app wiring, disclosure) underway. ADB live (Nord 5, serial 3C159J001X200000).
+Protocol transport + framing VERIFIED; ~50 opcodes VERIFIED on the wire (EXP-0016/0017/0018). Full Melody
+app decompiled; protocol lib + registry + 24 passing tests; Android scaffold; research docs.
 - **Opcode map (EXP-0012):** 49-opcode command map mined from the Melody dispatch — IMPLEMENTABLE;
   see docs/HIDDEN_FEATURES.md §0. "UNSUPPORTED cmd=0x" in the app is a code-path tag, NOT device
   rejection (ANC 0x0404 proves it). Gadgetbridge AGPL corroborates frame/UUID/grouping/0x0404.
-- **Payloads (EXP-0013):** docs/COMMAND_PAYLOADS.md — universal envelope [0x01,len,value]; ANC level
-  variant (type 2); key-function remap SET 0x0401/GET 0x0108; EQ/ear-scan/game/spatial layouts.
-- **Live-verification blocker (EXP-0013):** stock app NOT ADB-drivable (OEM perms); multipoint ch15
-  single-owner (phone holds it); laptop re-pair needs physical pairing-mode button. See the
-  working-style memory. **Next critical step:** either the owner toggles Melody by hand during an
-  HCI snoop (scripts/capture_hci.sh + tools/hci_enco_extract.py), or bond the buds to the workstation
-  as SOLE host, to promote opcodes IMPLEMENTABLE -> VERIFIED, then careful host->device replay.
+- **Payloads + enums (EXP-0013/0016):** docs/COMMAND_PAYLOADS.md — universal envelope [0x01,len,value];
+  ANC level enum (LOW=0x04/NORMAL=0x10/HIGH=0x08/DYNAMIC=0x20, live=NORMAL); gesture remap SET 0x0401/GET
+  0x0108 + action enum; EQ SET 0x0406 = [modeType,0x01]; ear-scan/game/spatial layouts.
+- **Live verification DONE (EXP-0016/0017/0018):** the workstation reaches ch15 via a raw RFCOMM socket
+  **unbonded** (even while the phone is connected). ~50 opcodes now VERIFIED on the wire (GET sweep +
+  ANC/EQ/find-me SET+ACK+restore). New: command group 0x05xx (notifies), 0x0204 JSON notifies.
+- **Hardware (EXP-0016b):** base Buds 4 has NO IMU (head-tracking is phone-side emulation; wear detection
+  optical) and NO LE Audio — spine/head-motion/spatial-head-track + 0x0424/0x0433 opcodes are inherited
+  Pro-model cruft. SBC/AAC/LHDC 5.0; FCC 2ABZ2-E513AR; chipset unresolved (GAIA vs no-aptX/LDAC conflict).
+- **Security finding (private):** VR-0001/VR-0017 CONFIRMED — ch15 control channel needs **no bonding and
+  no app-layer auth** (unauthenticated read+write+actuation reproduced). CWE-306, CVSS ~7.1. A coordinated-
+  disclosure package is ready in research/security/disclosure/ (owner submits; not pushed). Eavesdropping
+  (Oneshot mic-audio path) documented as a vendor-verify escalation, NOT live-tested by design.
+- **Firmware:** image not obtainable in scope (no local cache, parser not in APK, no vendor-server/PII
+  contact); trust model (SHA-256+CRC32, on-device signature) + GAIA OTA state machine documented. No flashing.
+- **Next:** owner files the disclosure; optional watched SET promotions for the remaining IMPLEMENTABLE
+  opcodes; wire the verified controls into the Android app per docs/ENGINEERING_BACKLOG.md (needs JVM/Gradle).

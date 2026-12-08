@@ -14,6 +14,15 @@ HARDWARE-LIMITED · FIRMWARE-LOCKED · UNSUPPORTED`.
 - **Phase 0 (environment):** complete. See [`DEVICE_INVENTORY.md`](DEVICE_INVENTORY.md).
 - **Phase 1 (recon):** largely complete. SDP map, both vendor framings, battery and
   multipoint decode. See [`BLUETOOTH_PROTOCOL.md`](BLUETOOTH_PROTOCOL.md).
+- **Phases 2–3 (command capture + opcode verification):** complete (update 2026-12-08). Full Melody app
+  decompiled; **65-opcode map** (HIDDEN_FEATURES §0), payloads/enums (COMMAND_PAYLOADS), app architecture
+  (APP_ARCHITECTURE). **~50 opcodes VERIFIED on the wire** via the workstation RFCOMM path — EXP-0016 GET
+  sweep + EXP-0017/0018 ANC/EQ/find-me SET. The earlier "need HCI snoop / sole-host re-pair" blocker is
+  resolved: a raw **unbonded** RFCOMM socket reaches ch15 directly. Feature map + engineering backlog done.
+- **Security track:** VR-0001..0017 + a ready coordinated-disclosure package (private). Firmware: static
+  trust-model only (no image obtainable in scope; no flashing).
+- **Remaining:** owner files the disclosure; promote the rest of the IMPLEMENTABLE SETs via watched probes;
+  wire verified controls into the Android app (needs JVM/Gradle, not in-session) per ENGINEERING_BACKLOG.
 
 ## What changed vs the original plan
 
