@@ -160,12 +160,15 @@ def test_encoder_builds_verified_ch15_anc_set_and_roundtrips():
 
 def test_registry_transport_and_todo_stubs_present():
     assert REGISTRY["transport"] == "rfcomm-classic"
-    # Mined opcodes (EXP-0012/0014) are implementable with a known cmd but no capture
-    # yet; they must never be mislabelled verified.
+    # GETs verified on the wire (EXP-0016) carry a capture_ref and confidence verified.
     for name in ("firmware_get", "battery_get", "eq_mode_get", "triangle_get"):
+        assert FRAMES_BY_NAME[name]["confidence"] == "verified"
+        assert FRAMES_BY_NAME[name].get("capture_ref") is not None
+        assert isinstance(FRAMES_BY_NAME[name]["cmd"], int)
+    # SET-side mined opcodes stay implementable (not yet verified) with a known cmd.
+    for name in ("eq_mode", "game_mode", "spatial_audio_set", "key_functions_set"):
         assert FRAMES_BY_NAME[name]["confidence"] == "implementable"
         assert FRAMES_BY_NAME[name].get("capture_ref") is None
-        assert isinstance(FRAMES_BY_NAME[name]["cmd"], int)
 
 
 # ---------------------------------------------------------------------------

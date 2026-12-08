@@ -304,37 +304,51 @@ frames:
   # verified in k.txt). GET envelope [0x01,0x01]; response 0x81xx. Implementable, not
   # yet on the wire to this unit. 49->65 opcode map; full list docs/HIDDEN_FEATURES.md §0.
   - channel: 15
-    name: firmware_get             # fills the old fw_version_query stub
+    name: firmware_get             # VERIFIED on the wire, EXP-0016
     direction: host->device
     cmd: 0x0105
     response_cmd: 0x8105
-    confidence: implementable
-    capture_ref: null
-    source: "k.txt:100-101 c.c(261)/b.a(261); corroborated by Gadgetbridge fw-get 0x0105."
+    confidence: verified
+    capture_ref: captures/raw/getsweep_unbonded_2026-12-08.bin
+    request: "[0x01,0x01] GET envelope"
+    response: "[status u8, count u8, ASCII-CSV firmware/version components e.g. 'n,n,nnn,...']"
+    source: "k.txt:100-101; Gadgetbridge FIRMWARE_REQ 0x0105. VERIFIED-on-wire EXP-0016."
   - channel: 15
-    name: battery_get
+    name: battery_get              # VERIFIED on the wire, EXP-0016 (per-bud)
     direction: host->device
     cmd: 0x0106
     response_cmd: 0x8106
-    confidence: implementable
-    capture_ref: null
-    source: "k.txt:1456-1458 c.c(262)/b.a(262); corroborated by Gadgetbridge 0x0106. (Battery also arrives via ch17 telemetry, VERIFIED.)"
+    confidence: verified
+    capture_ref: captures/raw/getsweep_unbonded_2026-12-08.bin
+    request: "[0x01,0x01]"
+    response: "[status u8, count u8, {budId u8, percent u8} x count]; captured {01,100}{02,100}. Case battery is NOT here (that's ch17)."
+    source: "k.txt:1456-1458; Gadgetbridge BATTERY_REQ 0x0106. VERIFIED-on-wire EXP-0016."
   - channel: 15
-    name: eq_mode_get
+    name: eq_mode_get              # VERIFIED on the wire, EXP-0016
     direction: host->device
     cmd: 0x010F
     response_cmd: 0x810F
-    confidence: implementable
-    capture_ref: null
-    source: "k.txt:1483-1484 c.c(271)/b.a(271); response builds EqualizerModeInfo (k.txt:617). SET side is eq_mode 0x0406."
+    confidence: verified
+    capture_ref: captures/raw/getsweep_unbonded_2026-12-08.bin
+    request: "[0x01,0x01]"
+    response: "[status u8, eqModeIndex u8]; captured index 0x04. SET side is eq_mode 0x0406."
+    source: "k.txt:1483-1484 (builds EqualizerModeInfo, k.txt:617). VERIFIED-on-wire EXP-0016."
   - channel: 15
-    name: triangle_get             # fit calibration read
+    name: triangle_get             # fit calibration read, VERIFIED on the wire EXP-0016
     direction: host->device
     cmd: 0x011C
     response_cmd: 0x811C
-    confidence: implementable
-    capture_ref: null
-    source: "k.txt:141-142 c.c(284)/b.a(284); builds TriangleInfo."
+    confidence: verified
+    capture_ref: captures/raw/getsweep_unbonded_2026-12-08.bin
+    request: "[0x01,0x01]"
+    response: "[status u8, fit bytes]; captured 00 07 00 01 00 01. Structure EXPERIMENTAL."
+    source: "k.txt:141-142 (builds TriangleInfo). VERIFIED-on-wire EXP-0016."
+  # More GETs VERIFIED-on-wire EXP-0016 (structures; see docs/HIDDEN_FEATURES §0 / EXP-0016):
+  #   0x0100 identity, 0x0200 capability-set {01,02,03,04,08,0b,f1,f2,f3}, 0x0103 PID,
+  #   0x010D feature-switch bitmap, 0x0112 multipoint-list [{mac6,reserved,connected==2,isSelf==1,
+  #   nameLen,name}], 0x0114 ZenMode status, 0x0115 hearing [{ear,freqId,dB}x]. All host->device GETs,
+  #   reachable from an UNBONDED host (VR-0001). NEW group 0x05xx seen (0x0500/0x0501 notifies, meaning
+  #   UNKNOWN); some 0x0204 notifies carry JSON ({"cmd":"sco_caton",...}).
 
   # Notify event IDs (device->host over the 0x0205 subscription; EXP-0014, from
   # NotificationCommandManager f.txt). IMPLEMENTABLE meanings, not yet seen on wire.
@@ -360,9 +374,12 @@ frames:
         transparency: 0x04
         adaptive: 0x08
     variants:
-      # From CurrentNoiseModeInfo.txt (EXP-0012/0013): the byte after [0x01] is a TYPE selector.
-      bitmask: "[0x01, 0x01, <bitmask>] - type 1 (verified); bits may be OR'd; type 5 = 2nd namespace."
-      level:   "[0x01, 0x02, <level>]  - type 2 = numeric ANC INTENSITY (IMPLEMENTABLE, range UNKNOWN; hidden beyond the 4 modes)."
+      # ANC sub-type byte (Gadgetbridge AncConfigType, corroborated): MODE=0x01, TOUCH_CYCLE_MODES=0x02,
+      # DYNAMIC_LEVEL=0x04. SET = [subType, 0x01, value]; GET(0x010C) = [subType, 0x01].
+      mode_bitmask: "[0x01, 0x01, <value>] subType MODE. value is a bitmask: off=0x01, transparency=0x02, on/anc=0x08 (our earlier 'adaptive=0x08' == ON)."
+      level: "[0x01, 0x01, <level>] on level-capable units the MODE value is reinterpreted as a LEVEL: LOW=0x04, HIGH=0x08(==ON), NORMAL=0x10, DYNAMIC/auto=0x20. VERIFIED-on-wire: 0x810C readback returned value 0x10 = NORMAL (EXP-0016). Matches the Buds-4 'Low/Moderate/High + Auto' UI."
+      dynamic_level: "[0x01, 0x04, <level>] DYNAMIC_LEVEL subType carries the currently-effective level when mode is DYNAMIC/auto."
+    enum_note: "Our VERIFIED ANC SET [0x01,0x01,mode] used off=01/anc=02/tr=04/adaptive=08 from our own capture; Gadgetbridge's OPPO values differ (off=01/tr=02/on=08) and add the LEVEL enum above. Buds-4 live readback value 0x10 matches Gadgetbridge Level.NORMAL. Reconcile by capture before hardcoding SET values."
     response:
       op: 0x8404
       payload: "[status] 0x00 = ok"

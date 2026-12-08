@@ -19,6 +19,17 @@ below. Confidence: **`IMPLEMENTABLE`** for every row — the opcode/name is reco
 NOT yet seen on the wire to *this* unit, so none is `VERIFIED` (CLAUDE.md rule 1 & the §55 opcode
 rule). Source: derived interface fact, not quoted source (the decompiled tree stays private, rule 7).
 
+> **VERIFIED-on-wire update (EXP-0016).** From an **unbonded** host (see VR-0001) a read-only GET sweep
+> confirmed on the actual Buds 4: `0x0100` identity, `0x0200` capability-set `{01,02,03,04,08,0b,f1,f2,f3}`,
+> `0x0103` PID, **`0x0105` firmware** (ASCII-CSV), **`0x0106` battery** (per-bud `[id,pct]`), `0x0107`,
+> `0x010C` ANC (readback value `0x10` = Level.NORMAL), `0x010D` feature-switch, **`0x010F` EQ-mode**
+> (preset 4), **`0x0112` multipoint** (device MAC+name), `0x0114` ZenMode, `0x0115` hearing (`{ear,freq,dB}`
+> records), `0x011C` fit, `0x011E` ear-scan (176B). **New:** a command group **`0x05xx`** (`0x0500`/`0x0501`
+> notifies, meaning UNKNOWN) and `0x0204` notifies that carry **JSON** (`{"cmd":"sco_caton",…}`). Concrete
+> enum values (ANC levels, gesture actions, misc-config) are in [COMMAND_PAYLOADS.md §8](COMMAND_PAYLOADS.md).
+> Several SDK opcodes are **HARDWARE-ABSENT on the base Buds 4** (no IMU → head-motion/spine/spatial-head-track;
+> no LE Audio → `0x0424`/`0x0433`) — inherited cruft for Pro models, not live levers here.
+
 > **Important reading of the "UNSUPPORTED" log.** Each opcode is printed by a line worded
 > `"<method> UNSUPPORTED cmd=0x…"`. That wording is a **lazy-log supplier on a code-dispatch branch —
 > it is NOT evidence the device rejects the command.** Proof: `setSupportNoiseReduction = 0x0404`

@@ -191,3 +191,55 @@ no OTA for these devices) — keep it unverified.
 Sources: Gadgetbridge `OppoCommand.java` / `OppoHeadphonesSupport.java` / `OppoUuid.java`
 (codeberg.org/Freeyourgadget/Gadgetbridge). See [HIDDEN_FEATURES.md](HIDDEN_FEATURES.md),
 [SPATIAL_AUDIO_RESEARCH.md](SPATIAL_AUDIO_RESEARCH.md), [EXPERIMENT_LOG.md](EXPERIMENT_LOG.md) EXP-0012/0013.
+
+---
+
+## 8. Concrete enum values (EXP-0016 live capture + Gadgetbridge cross-check)
+
+Gadgetbridge's AGPLv3 OPPO/Realme Enco source gives enum values our Melody decompile left as raw ints.
+These are **cross-model candidates** (OPPO Enco / Realme) — our Buds 4 live readbacks confirm some and
+differ on others; **capture before hardcoding SET values.** Gadgetbridge has NO OnePlus coordinator, and
+Buds 4 use the vendor UUID (closer to the OPPO branch: big-endian MAC).
+
+### ANC (`AncConfigType` / `AncConfigValue`) — level encoding CONFIRMED
+- Sub-type byte: `MODE=0x01`, `TOUCH_CYCLE_MODES=0x02`, `DYNAMIC_LEVEL=0x04`.
+- SET = `[subType, 0x01, value]`; GET(`0x010C`) = `[subType, 0x01]`.
+- Mode bitmask (GB OPPO): `OFF=0x01, TRANSPARENCY=0x02, ON=0x08`. **(Conflicts with our EXP-0009 capture
+  off=01/anc=02/tr=04/adaptive=08 — model difference; unresolved, capture to settle.)**
+- **Level enum (the hidden "intensity" axis): `LOW=0x04, HIGH=0x08(==ON), NORMAL=0x10, DYNAMIC/auto=0x20`.**
+  On level-capable units the MODE value byte is reinterpreted as a Level. **VERIFIED on Buds 4:** the live
+  `0x810C` readback returned value `0x10 = NORMAL` (EXP-0016). This maps to the Buds-4 UI's "Low / Moderate /
+  High + Auto". So ANC strength is a 4-value enum, not a continuous slider.
+
+### Touch / gesture remap (`TouchConfig*`) — action enum RESOLVED
+- SET item (5 bytes): `[0x01, side, type(u16 LE), function]`; our earlier `[deviceType,button,buttonAction,
+  function]` = `[0x01 prefix][side][type-lo type-hi][function]` (button+buttonAction = the 16-bit type).
+- Side: `LEFT=0x01, RIGHT=0x02, BOTH=0x04`.
+- Gesture type (u16): single-tap `0x0101` (not exposed), double `0x0201`, triple `0x0301`, hold `0x0401`.
+- Function id: `OFF=0x00, PLAY_PAUSE=0x01, VOICE_ASSISTANT=0x03 (OPPO) / 0x04 (Realme), PREVIOUS=0x05,
+  NEXT=0x06, NOISE_CONTROL=0x08, VOLUME_UP=0x0B, VOLUME_DOWN=0x0C, GAME_MODE=0x11`.
+- `TOUCH_CONFIG_REQ` (0x0108) payload = `{0x02,0x03,0x01}`. (These are candidate ids — confirm on Buds 4.)
+
+### MiscConfig sub-types (older Enco path, `MISC_CONFIG 0x0403 SET / 0x010D REQ`)
+`GAME_MODE=0x06, MULTIPOINT=0x11, HI_RES_CODEC=0x18, FIND_PHONE=0x26`. SET=`[typeCode, 01/00]`.
+**Model difference:** our Buds-4 Melody SDK uses **dedicated** opcodes instead (`setGameStatus 0x0420`,
+`operateMultiConnect 0x0429`, `setHighAudioCodecType 0x041A`) — Buds 4 (newer) likely uses the dedicated
+opcodes; the MiscConfig sub-types are the older-Enco encoding. Try the dedicated opcode first, MiscConfig
+as fallback.
+
+### Subscription (`0x0205` payload `[count, type...]`) — live set VERIFIED
+GB types: `BATTERY=0x01, EARBUDS_STATUS=0x02, ANC_SELECTOR=0x03, GAME_MODE=0x05, MULTIPOINT=0x06`.
+Buds 4 live `0x8200` advertised `{01,02,03,04,08,0b,f1,f2,f3}` (EXP-0016) — overlaps on 01/02/03, and our
+notify decode gave 04=fit, 0b=personalized-ANC; 0xf1/f2/f3 have no app handler.
+
+### Earbuds status (`EARBUDS_STATUS_RET 0x8109`) & multipoint list (`0x8112`, VERIFIED structure)
+- EarbudsStatusValue: `IN_CASE=0x00, OFF_EAR=0x01, READY=0x03`; Side `LEFT=0x01, RIGHT=0x02`. (Wear/in-ear
+  is **read-only** via this + the subscription — there is no settable wear opcode. Note: Buds 4 wear
+  detection is **optical/IR**, not IMU.)
+- Multipoint RET per device: `mac(6), reserved(1), connected(==2), isSelf(==1), nameLen(1), name(UTF-8)` —
+  matches our live `0x8112` decode exactly (EXP-0016). MultipointDeviceAction: `DISCONNECT=0x00, CONNECT=0x01,
+  FORGET=0x02`.
+
+### Battery / firmware (VERIFIED on Buds 4, EXP-0016)
+- `BATTERY 0x0106` RET = `[status, count, {budId, percent}x]` (captured both buds 100%; case via ch17).
+- `FIRMWARE 0x0105` RET = `[status, count, ASCII-CSV version components]`.

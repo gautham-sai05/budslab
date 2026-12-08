@@ -488,3 +488,84 @@ anyone can re-run it. No entry may assert a result the stored data does not show
   CONFIRMED-IN-CODE; firmware internals NOT TESTED. No device write, no network, no vendor contact.
 - **Source:** `research/decompiled/melody_full/` (gitignored, proprietary — NOT committed). Only derived
   interface facts are published.
+
+---
+
+## EXP-0015 — Phone-side HCI opcode capture is NOT feasible on this OxygenOS build (adb/no-root)
+- **Date:** 2026-12-08
+- **Operator:** Agent 0 (lead), owner-authorized, read-only ADB. Reversible BT cycle only.
+- **Goal:** capture the stock app's enco-link frames on the wire by pulling the phone's HCI snoop via
+  `adb bugreport` (the long-recommended path to promote opcodes IMPLEMENTABLE → VERIFIED).
+- **Method:** confirmed `settings get secure bluetooth_hci_log = 1`; triggered a clean reconnect
+  (reversible `cmd bluetooth_manager disable`/`enable`) so the full handshake + app sync would be in the
+  snoop; pulled `adb bugreport` (40 MB) and inspected the Bluetooth logs it bundles.
+- **Findings (definitive for this device):**
+  - The bugreport contains **no standard `btsnoop_hci.log`** (only `nfcsnoop_nci_logs` matched "snoop").
+  - OxygenOS instead bundles proprietary **`FS/data/misc/bluetooth/logs/bluetooth_<ts>_<pid>.log`** files —
+    these are **Fluoride verbose *text* debug logs** (`rfc_l2cap_if.cc`, `interop_oplus.cc`, …), NOT
+    Wireshark-readable btsnoop. `tshark` rejects them ("appears to be damaged").
+  - Those text logs record RFCOMM events and **buffer lengths** (e.g. `RFCOMM_BufDataInd: Handling UIH
+    event, buf_len=15`) and the buds MAC, but **do NOT dump the RFCOMM payload bytes** — so enco-link
+    opcodes/payloads cannot be recovered from them.
+  - The newest bundled log predated the 12:48 reconnect by hours: the **live** snoop buffer is not flushed
+    into a bugreport, and the live file under `/data/misc/bluetooth/logs/` is **root-only** (the device is
+    not rooted; `run-as com.oplus.melody` is denied — app not debuggable).
+- **Conclusion:** **phone-side passive HCI payload capture is unavailable on this phone without root.**
+  The `scripts/capture_hci.sh` bugreport approach does not yield a parseable HCI snoop here. Therefore the
+  "capture the stock app over HCI snoop" promotion path (recommended in HIDDEN_FEATURES / FEATURE_OPPORTUNITIES)
+  is **not reachable via ADB on this device** — opcode verification must instead go through the **workstation
+  RFCOMM path** (buds bonded to the laptop as sole host; needs the physical pairing-mode button) or a rooted
+  phone. Updated guidance accordingly.
+- **Confidence:** VERIFIED (observed directly from the bugreport contents and tshark behaviour).
+- **Scope/safety:** read-only; the only state change was a reversible Bluetooth off/on cycle; no device
+  write, no firmware, no vendor contact. Bugreport stored under `captures/raw/hci/` (gitignored — it
+  contains full device logs/PII; never committed).
+
+---
+
+## EXP-0016 — UNBONDED access CONFIRMED + live on-wire verification of ~15 opcodes
+- **Date:** 2026-12-08. Operator: Agent 0 (lead), owner full consent for reversible tests on own devices.
+  READ-ONLY (GET opcodes only); no SET, no OTA, no firmware. Workstation RFCOMM to the buds.
+- **Headline (security):** from a workstation **completely unbonded** to the buds (`bluetoothctl info` →
+  `Paired: no, Bonded: no, Trusted: no`, "device not known"), a plain `socket.connect((mac, 15))`
+  **succeeded** and the buds served a valid enco-link `0x8100` identity reply — bond state **unchanged**
+  after (no silent pairing). The vendor control/telemetry channel requires **neither BT bonding nor
+  app-layer auth**. The buds page-accept new hosts while already connected to the phone (multipoint). See
+  VR-0001 (CONFIRMED) + VR-0017. Public prior art for the class: ERNW 2025 Airoha earbud CVEs
+  (CVE-2025-20700/20701 "missing authentication"), and the GAIA VM-Upgrade flow is unauthenticated by
+  design (fwupd `qc-s5gen2`). This is the realistic device-compromise vector: unauthorized control + data
+  readout by any device in radio range that knows the MAC — not demonstrated code-exec.
+- **Live verification (promotes IMPLEMENTABLE → VERIFIED-on-wire).** The GETs below were sent with the
+  `[0x01,0x01]` envelope and returned well-formed `0x81xx` responses (structures; personal values redacted,
+  raw in gitignored `captures/raw/getsweep_unbonded_2026-12-08_*.bin`):
+
+  | GET | resp | decoded structure |
+  |---|---|---|
+  | 0x0100 | 0x8100 | `[status, 8-byte device/version id]` |
+  | 0x0200 | 0x8200 | `[status, count=9, event-ids 01 02 03 04 08 0b f1 f2 f3]` (matches EXP-0008) |
+  | 0x0103 | 0x8103 | `[status, PID bytes 14 54 06]` |
+  | **0x0105** | 0x8105 | `[status, count, ASCII-CSV firmware/version components]` — **firmware GET VERIFIED** (ASCII `"n,n,nnn,…"`) |
+  | **0x0106** | 0x8106 | `[status, count=2, {01,pct}{02,pct}]` — **per-bud battery VERIFIED** (both 100%); distinct from ch17 (which adds case) |
+  | 0x0107 | 0x8107 | `[status, 01 03, 02 00]` upgrade capability |
+  | 0x010C | 0x810C | `[status, ANC-state bytes]` (readback; structure EXPERIMENTAL) |
+  | 0x010D | 0x810D | `[status, empty bitmap]` feature-switch (none set) |
+  | **0x010F** | 0x810F | `[status, eqModeIndex]` — **EQ-preset readback VERIFIED** (current preset index observed = 4) |
+  | **0x0112** | 0x8112 | `[status, count, {MAC(6 LE), type, len8-ASCII name}×n]` — **multipoint device list VERIFIED** (returned the OTHER paired host's MAC+name — redacted) |
+  | 0x0114 | 0x8114 | `[status, zenModeOn]` — ZenMode status VERIFIED (=1) |
+  | 0x0115 | 0x8115 | `[status, count, {ear, freqId, dB}×n]` — **hearing-enhancement 3-byte records VERIFIED** (dB values redacted — health data) |
+  | 0x011C | 0x811C | `[status, fit bytes]` triangle/fit VERIFIED |
+  | 0x011E | 0x811E | 176-byte ear-scan block (still EXPERIMENTAL; not field-decoded) |
+
+- **New discoveries on the wire:**
+  - **Command group `0x05xx` exists** — unsolicited `0x0500` and `0x0501` notifies (plen 0) arrived after the
+    multipoint query. Not in the prior 65-opcode map (which spanned 0x01/0x02/0x03/0x04). Meaning UNKNOWN.
+  - **`0x0204` notify can carry JSON** — one push payload began `{"cmd":"sco_caton","earsid…` (an SCO
+    audio-stutter telemetry event). So some device→host notifies are JSON, not just binary TLV.
+  - `0x0105` firmware is an **ASCII CSV** version string; `0x0106` battery is **per-bud** `[id,pct]`.
+- **Not answered in this window** (no reply before the 0x0204 JSON push / timeout): 0x0126 spine, 0x0129,
+  0x012A spatial, 0x012B game-sound, 0x0136 LE/BR — likely crowded out; and per EXP-0016b-hardware several
+  of these (spine/spatial/head-motion, LE-Audio) are **HARDWARE-ABSENT** on the base Buds 4 (no IMU; no LE
+  Audio) so their opcodes are inherited SDK cruft, not live levers.
+- **Confidence:** unbonded access CONFIRMED; the ~12 decoded GET structures VERIFIED-on-wire; 0x05xx group
+  and JSON-notify CONFIRMED-observed (meanings UNKNOWN). **Raw capture gitignored** (peer MAC/name + hearing
+  values = PII; never committed). No SET/OTA/firmware; only read-only GETs; fully reversible.
