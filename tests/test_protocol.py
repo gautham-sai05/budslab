@@ -123,7 +123,7 @@ def test_encoder_refuses_implementable_mined_opcodes():
     # EXP-0012 mined opcodes are IMPLEMENTABLE (recovered from the app) but NOT
     # verified on the wire -> the encoder must still refuse to emit them.
     for name in ("eq_custom", "game_mode", "spatial_audio_set",
-                 "key_functions_set", "key_functions_get"):
+                 "key_functions_set"):
         entry = FRAMES_BY_NAME[name]
         assert entry["confidence"] == "implementable"
         assert entry.get("capture_ref") is None

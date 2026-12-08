@@ -294,14 +294,14 @@ frames:
     todo: "Capture one gesture remap in the stock app to enumerate the button/buttonAction/function id bytes (not in SDK)."
 
   - channel: 15
-    name: key_functions_get        # read current gesture map
+    name: key_functions_get        # read current gesture map (VERIFIED on wire EXP-0019)
     direction: host->device
     cmd: 0x0108
     response_cmd: 0x8108
-    confidence: implementable
-    capture_ref: null
-    source: "HeadsetCoreService t(264); response parsed k.txt case 0x8108; corroborated by Gadgetbridge 0x0108/0x8108."
-    response: "[status u8, count@1, count x 4-byte items @2]"
+    confidence: verified
+    capture_ref: captures/raw/getsweep2_2026-12-08.bin
+    source: "HeadsetCoreService t(264); k.txt case 0x8108; Gadgetbridge 0x0108/0x8108. VERIFIED-on-wire EXP-0019."
+    response: "[status u8, count u8, {deviceType u8, 0x01, slot u8, function u8} x ...]. Live: slots 01/02/03/04/06 -> functions 01 PLAY_PAUSE / 06 NEXT / 05 PREVIOUS / 08 NOISE_CONTROL / 00 OFF (Gadgetbridge enum confirmed on-device)."
 
   # Additional GET opcodes from confirmed SDK send sites (EXP-0014; c.c/b.a senders,
   # verified in k.txt). GET envelope [0x01,0x01]; response 0x81xx. Implementable, not

@@ -612,3 +612,20 @@ anyone can re-run it. No entry may assert a result the stored data does not show
 - **Significance:** reinforces VR-0001/VR-0017 — unauthenticated *actuation* (not just settings/data),
   demonstrated without capturing any audio content. find_mode `0x0400` promoted to VERIFIED (ACK on wire).
 - **Confidence:** VERIFIED (ACK observed). Raw `captures/raw/findtone_2026-12-08_*.bin` (gitignored).
+
+---
+
+## EXP-0019 — Read-only verify sweep: gesture map VERIFIED + enum cross-check + feature-absent corroboration
+- **Date:** 2026-12-08. Operator: Agent 0, owner consent. READ-ONLY (GETs only); no writes.
+- **From the UNBONDED host (VR-0001):**
+  - **`0x0108` key-functions (gesture map) VERIFIED** → `[status, count, {deviceType, 0x01, slot, function}...]`
+    (18-byte-ish record set). The function ids cross-validate the Gadgetbridge enum **on this device**:
+    slot→function `01→0x01 PLAY_PAUSE, 02→0x06 NEXT, 03→0x05 PREVIOUS, 04→0x08 NOISE_CONTROL, 06→0x00 OFF`.
+    So the gesture action-id enum is confirmed on the Buds 4 (read-only; no gesture was changed).
+  - **`0x010D` feature-switch** re-confirmed `00 00` (empty bitmap).
+  - **`0x012A` spatial, `0x0126`/`0x0129` spine, `0x012B` game-sound, `0x0136` LE-BR: NO reply** in-window.
+    Consistent with the hardware finding (EXP-0016b): no IMU (spine/spatial inert) and no LE Audio on the
+    base Buds 4 — these opcodes exist in the SDK but have no live backing here. (Absence-in-window, not a
+    hard proof of rejection; corroborates, does not alone establish.)
+- **Confidence:** `0x0108` VERIFIED-on-wire + function enum confirmed; feature-absent reads corroborate
+  the no-IMU/no-LE-Audio conclusion. Raw `captures/raw/getsweep2_2026-12-08_*.bin` (gitignored). No writes.
