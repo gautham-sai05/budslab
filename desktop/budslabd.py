@@ -247,12 +247,19 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--mac", default=os.environ.get("BUDSLAB_MAC", "88:92:CC:EF:90:33"))
     ap.add_argument("--port", type=int, default=8777)
+    ap.add_argument("--host", default="127.0.0.1",
+                    help="bind address; use 0.0.0.0 to reach the UI from your phone over LAN "
+                         "(WARNING: exposes the control API to everyone on the network)")
     a = ap.parse_args()
     buds = Buds(a.mac)
     threading.Thread(target=buds.connect_loop, daemon=True).start()
     Handler.buds = buds
-    srv = ThreadingHTTPServer(("127.0.0.1", a.port), Handler)
-    print(f"[budslabd] UI → http://127.0.0.1:{a.port}  (target {a.mac})")
+    srv = ThreadingHTTPServer((a.host, a.port), Handler)
+    shown = "127.0.0.1" if a.host in ("127.0.0.1", "localhost") else a.host
+    print(f"[budslabd] UI → http://{shown}:{a.port}  (target {a.mac})")
+    if a.host not in ("127.0.0.1", "localhost"):
+        print("[budslabd] WARNING: bound to a non-local address — the control API is reachable by "
+              "anyone on this network. Use only on a trusted LAN.")
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

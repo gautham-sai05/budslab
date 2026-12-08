@@ -20,14 +20,17 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--mac", default=os.environ.get("BUDSLAB_MAC", "88:92:CC:EF:90:33"))
     ap.add_argument("--port", type=int, default=8777)
+    ap.add_argument("--host", default="127.0.0.1",
+                    help="0.0.0.0 to allow phone/LAN access (exposes the API on the network)")
     a = ap.parse_args()
 
     buds = budslabd.Buds(a.mac)
     threading.Thread(target=buds.connect_loop, daemon=True).start()
     budslabd.Handler.buds = buds
-    srv = ThreadingHTTPServer(("127.0.0.1", a.port), budslabd.Handler)
+    srv = ThreadingHTTPServer((a.host, a.port), budslabd.Handler)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
-    url = f"http://127.0.0.1:{a.port}"
+    shown = "127.0.0.1" if a.host in ("127.0.0.1", "localhost") else a.host
+    url = f"http://{shown}:{a.port}"
     print(f"[BudsLab] {url}  (target {a.mac})")
     webbrowser.open(url)
 

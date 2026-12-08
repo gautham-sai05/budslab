@@ -37,6 +37,29 @@ Then open http://127.0.0.1:8777 (the launcher opens it for you).
 > The Windows RFCOMM transport (`transport/windows.py`) is a **scaffold written to the
 > Winsock AF_BTH API but not yet tested on a Windows host** — validate before relying on it.
 
+## Use it from your phone
+There are two options, because this is a Bluetooth-Classic (RFCOMM) protocol that a phone *browser*
+cannot speak directly (Web Bluetooth is BLE-only):
+
+1. **Phone browser → laptop daemon (works today).** Run the daemon bound to your LAN and open the UI
+   on the phone. The phone then controls the buds *through the laptop's* Bluetooth connection:
+   ```bash
+   ./desktop/run.sh            # then, for LAN access:
+   python3 desktop/tray.py --host 0.0.0.0        # or: budslabd.py --host 0.0.0.0
+   # on the phone (same Wi-Fi): http://<laptop-LAN-IP>:8777     e.g. http://10.16.235.191:8777
+   ```
+   > Security: `--host 0.0.0.0` exposes the control API to everyone on the network. Use only on a
+   > trusted LAN, and stop the daemon when done.
+
+2. **Native Android app (needs a build machine).** The repo's `../android/` Kotlin/Compose app is the
+   proper on-phone client (uses the *phone's own* Bluetooth). It can't be built in this environment
+   (no JDK/Gradle), but on a machine with Android Studio / the Android SDK:
+   ```bash
+   cd android && ./gradlew assembleDebug        # (add the Gradle wrapper if missing: `gradle wrapper`)
+   adb install -r app/build/outputs/apk/debug/app-debug.apk
+   ```
+   See `../docs/ENGINEERING_BACKLOG.md` for wiring the verified controls into it.
+
 ## Architecture
 ```
  web/ (3D UI, three.js)  ──HTTP/JSON──►  budslabd.py (daemon)  ──RFCOMM ch15──►  OnePlus Buds 4
