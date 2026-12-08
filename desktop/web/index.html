@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>BudsLab</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="app" id="app">
+
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark"></span>
+      <span class="brand-name">BudsLab</span>
+    </div>
+    <div class="status" id="status" data-state="connecting">
+      <span class="status-dot"></span>
+      <span class="status-text" id="status-text">Connecting…</span>
+    </div>
+  </header>
+
+  <main class="stage">
+    <section class="hero">
+      <div class="scene-wrap">
+        <canvas id="scene"></canvas>
+        <div class="scene-glow"></div>
+      </div>
+      <h1 class="device-name" id="device-name">OnePlus Buds&nbsp;4</h1>
+      <p class="device-sub" id="device-sub">—</p>
+
+      <div class="battery-row" id="battery-row">
+        <div class="batt" data-side="L"><div class="ring"><svg viewBox="0 0 120 120"><circle class="track" cx="60" cy="60" r="52"/><circle class="fill" id="batt-l-arc" cx="60" cy="60" r="52"/></svg><span class="batt-pct" id="batt-l">–</span></div><span class="batt-label">Left</span></div>
+        <div class="batt" data-side="C"><div class="ring"><svg viewBox="0 0 120 120"><circle class="track" cx="60" cy="60" r="52"/><circle class="fill" id="batt-c-arc" cx="60" cy="60" r="52"/></svg><span class="batt-pct" id="batt-c">–</span></div><span class="batt-label">Case</span></div>
+        <div class="batt" data-side="R"><div class="ring"><svg viewBox="0 0 120 120"><circle class="track" cx="60" cy="60" r="52"/><circle class="fill" id="batt-r-arc" cx="60" cy="60" r="52"/></svg><span class="batt-pct" id="batt-r">–</span></div><span class="batt-label">Right</span></div>
+      </div>
+    </section>
+
+    <section class="controls">
+      <!-- ANC -->
+      <article class="card" id="card-anc">
+        <div class="card-head"><h2>Noise Control</h2><span class="verified">verified</span></div>
+        <div class="seg" id="anc-mode" role="tablist">
+          <button data-mode="off">Off</button>
+          <button data-mode="transparency">Transparency</button>
+          <button data-mode="anc">Noise Cancelling</button>
+        </div>
+        <div class="intensity" id="anc-intensity">
+          <span class="intensity-label">Intensity</span>
+          <div class="seg seg-sm" id="anc-level">
+            <button data-level="low">Low</button>
+            <button data-level="normal">Moderate</button>
+            <button data-level="high">High</button>
+            <button data-level="dynamic">Auto</button>
+          </div>
+        </div>
+      </article>
+
+      <!-- EQ -->
+      <article class="card" id="card-eq">
+        <div class="card-head"><h2>Equaliser</h2><span class="verified">verified</span></div>
+        <div class="chips" id="eq-chips">
+          <button data-eq="1">Balanced</button>
+          <button data-eq="2">Bass</button>
+          <button data-eq="3">Treble</button>
+          <button data-eq="4">Serenade</button>
+          <button data-eq="5">Bold</button>
+        </div>
+        <p class="hint">Preset indices are device-native; labels are provisional until captured.</p>
+      </article>
+
+      <!-- Find + info -->
+      <article class="card card-split">
+        <div class="card-head"><h2>Find My Buds</h2><span class="verified">verified</span></div>
+        <button class="find-btn" id="find-btn"><span class="find-ic"></span>Play locate tone</button>
+      </article>
+
+      <article class="card">
+        <div class="card-head"><h2>Device</h2></div>
+        <dl class="kv">
+          <div><dt>Firmware</dt><dd id="kv-fw">—</dd></div>
+          <div><dt>Zen Mode</dt><dd id="kv-zen">—</dd></div>
+          <div><dt>Codec</dt><dd id="kv-codec">LHDC 5.0 · hi-res (A2DP)</dd></div>
+          <div><dt>Address</dt><dd id="kv-mac">—</dd></div>
+        </dl>
+      </article>
+    </section>
+
+    <!-- Experimental / honest gate -->
+    <section class="experimental">
+      <button class="exp-toggle" id="exp-toggle">Experimental controls <span>unverified</span></button>
+      <div class="exp-body" id="exp-body" hidden>
+        <p class="exp-note">These commands exist in the device protocol but are <strong>not yet confirmed
+          on this unit</strong>. They are shown for transparency and are disabled — the daemon refuses to
+          transmit any unverified command. Each is promoted to a live control only after a watched capture.</p>
+        <div class="exp-grid" id="exp-grid"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <span>BudsLab — open-source companion · controls only verified device interfaces</span>
+  </footer>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="js/scene.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
