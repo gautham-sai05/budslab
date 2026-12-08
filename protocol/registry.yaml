@@ -266,10 +266,11 @@ frames:
     direction: host->device
     cmd: 0x0400
     response_cmd: 0x8400
-    confidence: implementable
-    capture_ref: null
-    source: decompiled Melody dispatch (setFindMode); interface fact only
-    todo: "Capture find-my / locate-buds (play tone) toggle to confirm payload."
+    confidence: verified              # EXP-0018: accepted+ACKed from an unbonded host
+    capture_ref: captures/raw/findtone_2026-12-08.bin
+    payload: "[0x01,0x01,state]; START/STOP accepted (device ACKs 0x8400 status 0x00). Exact start/stop value semantics not fully isolated (0x01 start; 0x00/0x02 both ACKed)."
+    response: "ack 0x8400 [status]; 0x00=ok."
+    source: "setFindMode; VERIFIED-on-wire EXP-0018 (unauthenticated actuation)."
 
   - channel: 15
     name: spatial_audio_set

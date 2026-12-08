@@ -600,3 +600,15 @@ anyone can re-run it. No entry may assert a result the stored data does not show
   their original state (ANC NORMAL/0x10, EQ modeType 0x04).
 - **Confidence:** unauthenticated WRITE CONFIRMED; ANC-SET and EQ-SET VERIFIED-on-wire; EQ payload
   structure `[modeType,0x01]` VERIFIED. Raw `captures/raw/setprobe_2026-12-08_*.bin` (gitignored).
+
+---
+
+## EXP-0018 — Unauthenticated actuation: find-me locate command accepted from an unbonded host
+- **Date:** 2026-12-08. Operator: Agent 0, owner consent. Content-free actuation PoC (no audio captured).
+- **Test:** from the UNBONDED workstation socket (VR-0001), sent find-me `0x0400` START then STOP.
+- **Result:** the buds **ACKed every one** (`0x8400` status `0x00`) — START `[01,01,01]`, STOP `[01,01,00]`,
+  STOP `[01,01,02]`. An unpaired, unbonded peer can invoke a device physical/actuation function. Two STOP
+  variants sent so any locate tone ends; reversible.
+- **Significance:** reinforces VR-0001/VR-0017 — unauthenticated *actuation* (not just settings/data),
+  demonstrated without capturing any audio content. find_mode `0x0400` promoted to VERIFIED (ACK on wire).
+- **Confidence:** VERIFIED (ACK observed). Raw `captures/raw/findtone_2026-12-08_*.bin` (gitignored).
